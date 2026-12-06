@@ -9,15 +9,9 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
-    * { margin: 0; padding: 0; box-sizing: border-box; }
     body { background-color: #FAF8F5; color: #2D3136; font-family: system-ui, -apple-system, sans-serif; }
-    #map { height: 420px; width: 100%; border-radius: 14px; z-index: 1; }
     .porch-light-logo { max-width: 240px; height: auto; }
-    .indicator-bubble { font-size: 12px; padding: 3px 8px; border-radius: 12px; display: inline-block; margin: 2px; }
-    .spotted { background-color: #FEE2E2; color: #991B1B; }
-    .claimed { background-color: #FEF3C7; color: #92400E; }
-    .tnr { background-color: #DBEAFE; color: #1E3A8A; }
-    .adopted { background-color: #DCFCE7; color: #166534; }
+    #map { height: 420px; width: 100%; border-radius: 14px; z-index: 1; }
   </style>
 </head>
 <body class="pb-20">
@@ -30,7 +24,7 @@
     </div>
     <div id="userBadge" class="hidden flex items-center gap-2 text-xs">
       <span id="rolePill" class="px-2.5 py-1 rounded-full font-semibold bg-amber-100 text-amber-900"></span>
-      <button onclick="signOut()" class="text-slate-500 underline hover:text-slate-700">Sign Out</button>
+      <button onclick="signOut()" class="text-slate-500 underline">Sign Out</button>
     </div>
   </header>
 
@@ -70,24 +64,12 @@
   <!-- MAIN APP WORKSPACE -->
   <main id="appSection" class="hidden max-w-2xl mx-auto px-4 pt-4 space-y-5">
 
-    <!-- CASE STATUS SUMMARY BAR -->
+    <!-- HONEYBOOK PIPELINE SUMMARY BAR -->
     <div class="grid grid-cols-4 gap-2 text-center bg-white p-3 rounded-2xl shadow-sm border border-slate-100">
-      <div>
-        <div id="countSpotted" class="font-bold text-lg text-red-600">0</div>
-        <div class="text-[11px] text-slate-500">Spotted</div>
-      </div>
-      <div>
-        <div id="countClaimed" class="font-bold text-lg text-amber-600">0</div>
-        <div class="text-[11px] text-slate-500">Claimed</div>
-      </div>
-      <div>
-        <div id="countTNR" class="font-bold text-lg text-blue-600">0</div>
-        <div class="text-[11px] text-slate-500">Vet / TNR</div>
-      </div>
-      <div>
-        <div id="countAdopted" class="font-bold text-lg text-emerald-600">0</div>
-        <div class="text-[11px] text-slate-500">Safe / Home</div>
-      </div>
+      <div><div id="countSpotted" class="font-bold text-lg text-red-600">0</div><div class="text-[11px] text-slate-500">Spotted</div></div>
+      <div><div id="countClaimed" class="font-bold text-lg text-amber-600">0</div><div class="text-[11px] text-slate-500">Claimed</div></div>
+      <div><div id="countTNR" class="font-bold text-lg text-blue-600">0</div><div class="text-[11px] text-slate-500">Vet / TNR</div></div>
+      <div><div id="countAdopted" class="font-bold text-lg text-emerald-600">0</div><div class="text-[11px] text-slate-500">Safe / Home</div></div>
     </div>
 
     <!-- VIEW TABS -->
@@ -108,7 +90,7 @@
       </div>
     </div>
 
-    <!-- TAB 2: NEIGHBORHOOD FEED -->
+    <!-- TAB 2: NEXTDOOR FEED + HONEYBOOK PIPELINE -->
     <div id="viewFeed" class="hidden space-y-4">
       <div id="casesContainer" class="space-y-4"></div>
     </div>
@@ -134,23 +116,21 @@
 
   </main>
 
-  <footer class="text-center text-xs text-slate-400 mt-10 pb-5">
+  <footer class="text-center text-xs text-slate-400 mt-10">
     © 2026 Porch Light™. All Rights Reserved. | Florida TNR & Stray Rescue Network
   </footer>
 
+  <script src="config.js"></script>
   <script>
-    // PRODUCTION SUPABASE CONFIGURATION - PASTE YOUR CREDENTIALS BELOW
-    const SUPABASE_URL = 'https://YOUR_PROJECT.supabase.co'; // Replace with your Supabase project URL
-    const SUPABASE_ANON_KEY = 'YOUR_SUPABASE_ANON_KEY_HERE'; // Replace with your anon public key (line 183)
-    
-    // Initialize Supabase client
-    const { createClient } = window.supabase;
-    const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    const { SUPABASE_URL, SUPABASE_ANON_KEY } = window.PORCHLIGHT_CONFIG || {};
+    const configured = SUPABASE_URL && SUPABASE_ANON_KEY && !SUPABASE_URL.includes('your-project');
+    const sb = configured ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
 
     let authMode = 'signin';
     let currentUser = null;
     let currentProfile = { full_name: 'Neighbor', role: 'Neighbor', zip_code: '33569' };
-    let map;
+    let map, markersLayer;
+    let cases = [];
 
     // RIVERVIEW & HILLSBOROUGH RESCUE CLINICS / HUBS
     const clinics = [
@@ -160,7 +140,15 @@
       { name: 'PetSmart Valrico Adoption Hub', lat: 27.8936, lng: -82.2435, info: '3313 Lithia Pinecrest Rd, Valrico' }
     ];
 
-    // ===== AUTH FUNCTIONS =====
+    const STATUSES = ['Spotted', 'Claimed', 'Vet / TNR', 'Safe / Home'];
+    const STATUS_COLORS = { 'Spotted': '#DC2626', 'Claimed': '#D97706', 'Vet / TNR': '#2563EB', 'Safe / Home': '#059669' };
+
+    function esc(v) {
+      const d = document.createElement('div');
+      d.textContent = v == null ? '' : String(v);
+      return d.innerHTML;
+    }
+
     function toggleAuthMode(mode) {
       authMode = mode;
       document.getElementById('signupFields').classList.toggle('hidden', mode === 'signin');
@@ -171,225 +159,201 @@
 
     async function handleAuth(e) {
       e.preventDefault();
-      const email = document.getElementById('email').value;
-      const password = document.getElementById('password').value;
       const msg = document.getElementById('authMsg');
+      msg.className = 'text-xs text-center text-red-500 mt-3';
       msg.innerText = '';
+      if (!sb) { msg.innerText = 'Supabase is not configured. Copy .env.example to .env and run: node build-config.js'; return; }
+      const email = document.getElementById('email').value.trim();
+      const password = document.getElementById('password').value;
 
-      try {
-        if (authMode === 'signup') {
-          const fullName = document.getElementById('fullName').value || 'Community Member';
-          const zipCode = document.getElementById('zipCode').value || '33569';
-          const role = document.getElementById('userRole').value;
-          
-          const { data, error } = await sb.auth.signUp({ email, password });
-          if (error) { msg.innerText = `❌ ${error.message}`; msg.className = 'text-xs text-center text-red-600 mt-3'; return; }
-          
-          if (data.user) {
-            await sb.from('profiles').insert({ 
-              id: data.user.id, 
-              full_name: fullName, 
-              zip_code: zipCode, 
-              role 
-            });
-            msg.className = 'text-xs text-center text-emerald-600 mt-3';
-            msg.innerText = '✅ Account created! Signing you in...';
-            setTimeout(() => initSession(data.user), 800);
-          }
-        } else {
-          const { data, error } = await sb.auth.signInWithPassword({ email, password });
-          if (error) { msg.innerText = `❌ ${error.message}`; msg.className = 'text-xs text-center text-red-600 mt-3'; return; }
-          initSession(data.user);
+      if (authMode === 'signup') {
+        const fullName = document.getElementById('fullName').value || 'Community Member';
+        const zipCode = document.getElementById('zipCode').value || '33569';
+        const role = document.getElementById('userRole').value;
+        const { data, error } = await sb.auth.signUp({ email, password, options: { data: { full_name: fullName, zip_code: zipCode, role } } });
+        if (error) { msg.innerText = error.message; return; }
+        if (!data.session) {
+          msg.className = 'text-xs text-center text-emerald-600 mt-3';
+          msg.innerText = 'Account created! Check your email to confirm, then sign in.';
+          toggleAuthMode('signin');
+          return;
         }
-      } catch (err) {
-        msg.innerText = `❌ ${err.message}`;
-        msg.className = 'text-xs text-center text-red-600 mt-3';
+        msg.className = 'text-xs text-center text-emerald-600 mt-3';
+        msg.innerText = 'Account created! Signing you in...';
+        await initSession(data.user);
+      } else {
+        const { data, error } = await sb.auth.signInWithPassword({ email, password });
+        if (error) { msg.innerText = error.message; return; }
+        await initSession(data.user);
       }
-    }
-
-    async function initSession(user) {
-      currentUser = user;
-      try {
-        const { data, error } = await sb.from('profiles').select('*').eq('id', user.id).single();
-        if (data) {
-          currentProfile = data;
-          document.getElementById('rolePill').innerText = currentProfile.role;
-        }
-      } catch (err) {
-        console.log('Profile query:', err);
-      }
-      showAppSection();
-      initMap();
-      loadCases();
     }
 
     async function signOut() {
-      await sb.auth.signOut();
+      if (sb) await sb.auth.signOut();
       currentUser = null;
-      document.getElementById('authSection').classList.remove('hidden');
-      document.getElementById('appSection').classList.add('hidden');
+      window.pendingLatLng = null;
+      cases = [];
       document.getElementById('userBadge').classList.add('hidden');
-      document.getElementById('email').value = '';
-      document.getElementById('password').value = '';
-      document.getElementById('fullName').value = '';
-      document.getElementById('zipCode').value = '';
+      document.getElementById('appSection').classList.add('hidden');
+      document.getElementById('authSection').classList.remove('hidden');
+      document.getElementById('authForm').reset();
     }
 
-    function showAppSection() {
+    async function initSession(user) {
+      if (!user) return;
+      const { data, error } = await sb.from('profiles').select('*').eq('id', user.id).maybeSingle();
+      if (error) {
+        const msg = document.getElementById('authMsg');
+        msg.className = 'text-xs text-center text-red-500 mt-3';
+        msg.innerText = 'Could not load profile: ' + error.message;
+        return;
+      }
+      if (data) currentProfile = data;
+      else {
+        const m = user.user_metadata || {};
+        const profile = { id: user.id, full_name: m.full_name || 'Neighbor', role: m.role || 'Neighbor', zip_code: m.zip_code || '33569' };
+        const { error: insertError } = await sb.from('profiles').insert(profile);
+        if (insertError) {
+          const msg = document.getElementById('authMsg');
+          msg.className = 'text-xs text-center text-red-500 mt-3';
+          msg.innerText = 'Could not save profile: ' + insertError.message;
+          return;
+        }
+        currentProfile = profile;
+      }
+      currentUser = user;
+      document.getElementById('rolePill').innerText = currentProfile.role;
+      document.getElementById('userBadge').classList.remove('hidden');
       document.getElementById('authSection').classList.add('hidden');
       document.getElementById('appSection').classList.remove('hidden');
-      document.getElementById('userBadge').classList.remove('hidden');
+      document.getElementById('caseZip').value = currentProfile.zip_code || '';
+      initMap();
+      switchTab('map');
+      await loadCases();
     }
 
-    // ===== TAB NAVIGATION =====
     function switchTab(tab) {
-      document.getElementById('viewMap').classList.add('hidden');
-      document.getElementById('viewFeed').classList.add('hidden');
-      document.getElementById('viewPost').classList.add('hidden');
-      document.getElementById('navMap').classList.remove('bg-slate-800', 'text-white');
-      document.getElementById('navFeed').classList.remove('bg-slate-800', 'text-white');
-      document.getElementById('navPost').classList.remove('bg-slate-800', 'text-white');
-
-      if (tab === 'map') {
-        document.getElementById('viewMap').classList.remove('hidden');
-        document.getElementById('navMap').classList.add('bg-slate-800', 'text-white');
-        setTimeout(() => map && map.invalidateSize(), 100);
-      } else if (tab === 'feed') {
-        document.getElementById('viewFeed').classList.remove('hidden');
-        document.getElementById('navFeed').classList.add('bg-slate-800', 'text-white');
-        loadCases();
-      } else if (tab === 'post') {
-        document.getElementById('viewPost').classList.remove('hidden');
-        document.getElementById('navPost').classList.add('bg-slate-800', 'text-white');
-      }
+      ['map', 'feed', 'post'].forEach(t => {
+        const view = document.getElementById('view' + t[0].toUpperCase() + t.slice(1));
+        view.classList.toggle('hidden', t !== tab);
+      });
+      const active = 'flex-1 py-2 rounded-lg bg-slate-800 text-white';
+      document.getElementById('navMap').className = tab === 'map' ? active : 'flex-1 py-2 rounded-lg text-slate-600';
+      document.getElementById('navFeed').className = tab === 'feed' ? active : 'flex-1 py-2 rounded-lg text-slate-600';
+      document.getElementById('navPost').className = tab === 'post' ? active : 'flex-1 py-2 rounded-lg text-amber-600';
+      if (tab === 'map' && map) setTimeout(() => map.invalidateSize(), 50);
     }
 
-    // ===== MAP INITIALIZATION =====
     function initMap() {
       if (map) return;
-      map = L.map('map').setView([27.85, -82.35], 11);
+      map = L.map('map').setView([27.8661, -82.3265], 10);
       L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '© OpenStreetMap contributors',
-        maxZoom: 19
+        maxZoom: 19,
+        attribution: '&copy; OpenStreetMap contributors'
       }).addTo(map);
-
-      // Add clinic markers
-      clinics.forEach(clinic => {
-        L.circleMarker([clinic.lat, clinic.lng], {
-          radius: 8,
-          fillColor: '#8B5CF6',
-          color: '#6D28D9',
-          weight: 2,
-          opacity: 0.9,
-          fillOpacity: 0.8
-        }).bindPopup(`<strong>${clinic.name}</strong><br>${clinic.info}`).addTo(map);
+      markersLayer = L.layerGroup().addTo(map);
+      clinics.forEach(c => {
+        L.marker([c.lat, c.lng]).addTo(map)
+          .bindPopup('<b>🏥 ' + esc(c.name) + '</b><br>' + esc(c.info));
+      });
+      map.on('click', e => {
+        window.pendingLatLng = e.latlng;
+        L.popup().setLatLng(e.latlng).setContent('Location saved for your next pin. Open “+ Pin Stray”.').openOn(map);
       });
     }
 
-    // ===== CASE MANAGEMENT =====
+    async function geocodeZip(zip) {
+      try {
+        const r = await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=us&postalcode=' + encodeURIComponent(zip));
+        if (!r.ok) return null;
+        const j = await r.json();
+        if (j[0]) {
+          const lat = parseFloat(j[0].lat), lng = parseFloat(j[0].lon);
+          if (Number.isFinite(lat) && Number.isFinite(lng)) return { lat, lng };
+        }
+      } catch (_) { /* fall through */ }
+      return null;
+    }
+
     async function createCase(e) {
       e.preventDefault();
-      if (!currentUser) { alert('Please sign in first'); return; }
-      
-      const animalType = document.getElementById('animalType').value;
-      const neighborhood = document.getElementById('neighborhood').value;
-      const caseZip = document.getElementById('caseZip').value;
-      const description = document.getElementById('description').value;
-
-      try {
-        const { data, error } = await sb.from('cases').insert({
-          user_id: currentUser.id,
-          animal_type: animalType,
-          neighborhood,
-          zip_code: caseZip,
-          description,
-          status: 'Spotted',
-          created_at: new Date()
-        });
-
-        if (error) throw error;
-        alert('✅ Case posted! Trappers will be notified.');
-        document.getElementById('authForm').reset();
-        switchTab('feed');
-        loadCases();
-      } catch (err) {
-        alert(`❌ Error: ${err.message}`);
-      }
+      if (!currentUser) return;
+      const zip = document.getElementById('caseZip').value.trim();
+      const pos = window.pendingLatLng
+        ? { lat: window.pendingLatLng.lat, lng: window.pendingLatLng.lng }
+        : await geocodeZip(zip);
+      if (!pos) { alert('Could not locate that ZIP. Please select a location on the map.'); return; }
+      const row = {
+        user_id: currentUser.id,
+        animal_type: document.getElementById('animalType').value,
+        neighborhood: document.getElementById('neighborhood').value.trim(),
+        zip_code: zip,
+        description: document.getElementById('description').value.trim(),
+        status: 'Spotted',
+        lat: pos.lat,
+        lng: pos.lng
+      };
+      const { error } = await sb.from('cases').insert(row);
+      if (error) { alert('Could not post: ' + error.message); return; }
+      window.pendingLatLng = null;
+      e.target.reset();
+      document.getElementById('caseZip').value = currentProfile.zip_code || '';
+      await loadCases();
+      switchTab('feed');
     }
 
     async function loadCases() {
-      try {
-        const { data, error } = await sb.from('cases').select('*').order('created_at', { ascending: false });
-        if (error) throw error;
+      const { data, error } = await sb.from('cases').select('*').order('created_at', { ascending: false });
+      if (error) { document.getElementById('casesContainer').innerText = 'Could not load cases: ' + error.message; return; }
+      cases = data || [];
+      renderCases();
+    }
 
-        const casesContainer = document.getElementById('casesContainer');
-        casesContainer.innerHTML = '';
+    function renderCases() {
+      const counts = { 'Spotted': 0, 'Claimed': 0, 'Vet / TNR': 0, 'Safe / Home': 0 };
+      cases.forEach(c => { if (c.status in counts) counts[c.status]++; });
+      document.getElementById('countSpotted').innerText = counts['Spotted'];
+      document.getElementById('countClaimed').innerText = counts['Claimed'];
+      document.getElementById('countTNR').innerText = counts['Vet / TNR'];
+      document.getElementById('countAdopted').innerText = counts['Safe / Home'];
 
-        let spotted = 0, claimed = 0, tnr = 0, adopted = 0;
+      const isTrapper = currentProfile.role === 'Verified Trapper';
+      const box = document.getElementById('casesContainer');
+      box.innerHTML = cases.length ? cases.map(c => {
+        const next = STATUSES[STATUSES.indexOf(c.status) + 1];
+        const canAdvance = next && (isTrapper || c.user_id === (currentUser && currentUser.id));
+        return '<div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-100">' +
+          '<div class="flex justify-between items-center mb-1"><span class="font-semibold">' + esc(c.animal_type) + '</span>' +
+          '<span class="text-xs font-semibold px-2 py-0.5 rounded-full text-white" style="background:' + (STATUS_COLORS[c.status] || '#64748B') + '">' + esc(c.status) + '</span></div>' +
+          '<div class="text-xs text-slate-500 mb-2">' + esc(c.neighborhood) + ' • ' + esc(c.zip_code) + '</div>' +
+          '<p class="text-sm">' + esc(c.description) + '</p>' +
+          (canAdvance ? '<button data-id="' + esc(c.id) + '" data-status="' + esc(c.status) + '" data-next="' + esc(next) + '" class="advance mt-3 text-xs px-3 py-1.5 rounded-lg bg-slate-800 text-white">Move to ' + esc(next) + '</button>' : '') +
+          '</div>';
+      }).join('') : '<p class="text-sm text-slate-500 text-center">No cases yet. Pin the first stray!</p>';
 
-        if (!data || data.length === 0) {
-          casesContainer.innerHTML = '<p class="text-center text-slate-500 py-8">No cases reported yet. Be the first to spot a stray!</p>';
-        }
+      box.querySelectorAll('button.advance').forEach(b => b.addEventListener('click', async () => {
+        const { error } = await sb.from('cases').update({ status: b.dataset.next }).eq('id', b.dataset.id).eq('status', b.dataset.status);
+        if (error) alert(error.message); else loadCases();
+      }));
 
-        data?.forEach(caseItem => {
-          const statusColor = {
-            'Spotted': 'spotted',
-            'Claimed': 'claimed',
-            'Vet / TNR': 'tnr',
-            'Safe / Home': 'adopted'
-          };
-
-          casesContainer.innerHTML += `
-            <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-100">
-              <div class="flex items-start justify-between mb-2">
-                <div>
-                  <h3 class="font-bold text-sm text-slate-800">${caseItem.animal_type}</h3>
-                  <p class="text-xs text-slate-500">${caseItem.neighborhood}, ${caseItem.zip_code}</p>
-                </div>
-                <span class="indicator-bubble ${statusColor[caseItem.status]}">${caseItem.status}</span>
-              </div>
-              <p class="text-xs text-slate-700 mb-3">${caseItem.description}</p>
-              <select onchange="updateCaseStatus('${caseItem.id}', this.value)" class="w-full px-2 py-1 border rounded text-xs">
-                <option value="Spotted" ${caseItem.status === 'Spotted' ? 'selected' : ''}>Spotted</option>
-                <option value="Claimed" ${caseItem.status === 'Claimed' ? 'selected' : ''}>Claimed</option>
-                <option value="Vet / TNR" ${caseItem.status === 'Vet / TNR' ? 'selected' : ''}>Vet / TNR</option>
-                <option value="Safe / Home" ${caseItem.status === 'Safe / Home' ? 'selected' : ''}>Safe / Home</option>
-              </select>
-            </div>
-          `;
-
-          if (caseItem.status === 'Spotted') spotted++;
-          else if (caseItem.status === 'Claimed') claimed++;
-          else if (caseItem.status === 'Vet / TNR') tnr++;
-          else if (caseItem.status === 'Safe / Home') adopted++;
+      if (markersLayer) {
+        markersLayer.clearLayers();
+        cases.filter(c => c.lat != null && c.lng != null).forEach(c => {
+          L.circleMarker([c.lat, c.lng], { radius: 9, color: STATUS_COLORS[c.status] || '#64748B', fillOpacity: 0.8 })
+            .addTo(markersLayer)
+            .bindPopup('<b>' + esc(c.animal_type) + '</b> — ' + esc(c.status) + '<br>' + esc(c.neighborhood) + '<br>' + esc(c.description));
         });
-
-        document.getElementById('countSpotted').innerText = spotted;
-        document.getElementById('countClaimed').innerText = claimed;
-        document.getElementById('countTNR').innerText = tnr;
-        document.getElementById('countAdopted').innerText = adopted;
-      } catch (err) {
-        console.error('Error loading cases:', err);
       }
     }
 
-    async function updateCaseStatus(caseId, newStatus) {
-      try {
-        const { error } = await sb.from('cases').update({ status: newStatus }).eq('id', caseId);
-        if (error) throw error;
-        loadCases();
-      } catch (err) {
-        alert(`❌ Error updating case: ${err.message}`);
+    (async function boot() {
+      if (!sb) {
+        document.getElementById('authMsg').innerText = 'Supabase is not configured. Copy .env.example to .env and run: node build-config.js';
+        return;
       }
-    }
-
-    // Check if user is already logged in
-    sb.auth.onAuthStateChange((event, session) => {
-      if (session && session.user) {
-        currentUser = session.user;
-        initSession(session.user);
-      }
-    });
+      const { data } = await sb.auth.getSession();
+      if (data.session) initSession(data.session.user);
+    })();
   </script>
 </body>
 </html>
