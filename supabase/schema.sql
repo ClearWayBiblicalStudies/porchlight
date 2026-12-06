@@ -13,9 +13,16 @@ create table if not exists cases (
 );
 alter table profiles enable row level security;
 alter table cases enable row level security;
+
+drop policy if exists "profiles readable" on profiles;
+drop policy if exists "profiles insert own" on profiles;
+drop policy if exists "profiles update own" on profiles;
+drop policy if exists "cases readable" on cases;
+drop policy if exists "cases insert own" on cases;
+drop policy if exists "cases update owner or trapper" on cases;
+
 create policy "profiles readable" on profiles for select using (auth.uid() = id);
-create policy "profiles insert own" on profiles for insert with check (auth.uid() = id);
-create policy "profiles update own" on profiles for update using (auth.uid() = id);
+create policy "profiles insert own" on profiles for insert with check (auth.uid() = id and role = 'Neighbor');
 create policy "cases readable" on cases for select using (auth.role() = 'authenticated');
 create policy "cases insert own" on cases for insert with check (auth.uid() = user_id);
 create policy "cases update owner or trapper" on cases for update using (

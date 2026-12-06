@@ -9,3 +9,8 @@ Porch Light™ — Florida TNR & stray rescue network (static app: Supabase auth
 4. Serve the folder, e.g. `python3 -m http.server 8000`, and open `http://localhost:8000`.
 
 The previously committed key was exposed in git history; rotate it in Supabase.
+
+New users are assigned the `Neighbor` role. Grant `Verified Trapper` only after
+reviewing the person, by updating their profile from the Supabase SQL editor or
+an admin-only tool. The app's row-level security policies prevent users from
+setting or changing their own role.

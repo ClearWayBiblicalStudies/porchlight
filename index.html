@@ -46,10 +46,7 @@
         <div id="signupFields" class="hidden space-y-3">
           <input id="fullName" type="text" placeholder="Full Name" class="w-full px-3.5 py-2.5 border rounded-xl text-sm" />
           <input id="zipCode" type="text" placeholder="Florida Zip Code (e.g. 33569)" class="w-full px-3.5 py-2.5 border rounded-xl text-sm" />
-          <select id="userRole" class="w-full px-3.5 py-2.5 border rounded-xl text-sm bg-white">
-            <option value="Neighbor">Role: Neighbor / Stray Spotter</option>
-            <option value="Verified Trapper">Role: Verified TNR Trapper</option>
-          </select>
+          <p class="text-xs text-slate-500">New accounts start as Neighbor. Trapper access is granted by an administrator.</p>
         </div>
         <input id="email" type="email" required placeholder="Email Address" class="w-full px-3.5 py-2.5 border rounded-xl text-sm" />
         <input id="password" type="password" required placeholder="Password (min 6 chars)" class="w-full px-3.5 py-2.5 border rounded-xl text-sm" />
@@ -188,8 +185,7 @@
         if (authMode === 'signup') {
           const fullName = document.getElementById('fullName').value || 'Community Member';
           const zipCode = document.getElementById('zipCode').value || '33569';
-          const role = document.getElementById('userRole').value;
-          const { data, error } = await sb.auth.signUp({ email, password, options: { data: { full_name: fullName, zip_code: zipCode, role } } });
+          const { data, error } = await sb.auth.signUp({ email, password, options: { data: { full_name: fullName, zip_code: zipCode } } });
           if (error) { showAuthMessage(error.message); return; }
           if (!data.session) {
             toggleAuthMode('signin');
@@ -239,7 +235,7 @@
       if (data) currentProfile = data;
       else {
         const m = user.user_metadata || {};
-        const profile = { id: user.id, full_name: m.full_name || 'Neighbor', role: m.role || 'Neighbor', zip_code: m.zip_code || '33569' };
+        const profile = { id: user.id, full_name: m.full_name || 'Neighbor', role: 'Neighbor', zip_code: m.zip_code || '33569' };
         const { error: insertError } = await sb.from('profiles').insert(profile);
         if (generation !== authGeneration) return;
         if (insertError) {
