@@ -1,0 +1,3 @@
+supabase link --project-ref azrpjssldkqbpqdjrjhm
+supabase migration new new-migration
+supabase db push
