@@ -9,21 +9,28 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
     body { background-color: #FAF8F5; color: #2D3136; font-family: system-ui, -apple-system, sans-serif; }
     #map { height: 420px; width: 100%; border-radius: 14px; z-index: 1; }
+    .porch-light-logo { max-width: 240px; height: auto; }
+    .indicator-bubble { font-size: 12px; padding: 3px 8px; border-radius: 12px; display: inline-block; margin: 2px; }
+    .spotted { background-color: #FEE2E2; color: #991B1B; }
+    .claimed { background-color: #FEF3C7; color: #92400E; }
+    .tnr { background-color: #DBEAFE; color: #1E3A8A; }
+    .adopted { background-color: #DCFCE7; color: #166534; }
   </style>
 </head>
 <body class="pb-20">
 
   <!-- TOP HEADER -->
   <header class="bg-white border-b border-amber-100 sticky top-0 z-30 px-4 py-3 flex items-center justify-between shadow-sm">
-    <div class="flex items-center gap-2">
-      <span class="w-4 h-4 rounded-full bg-amber-400 shadow-[0_0_12px_#F59E0B] inline-block"></span>
+    <div class="flex items-center gap-3">
+      <img src="Porchlightimage.png" alt="Porch Light Logo" class="porch-light-logo" style="max-height: 45px;">
       <span class="font-bold text-xl tracking-tight text-slate-800">porch light<sup class="text-xs text-slate-500">™</sup></span>
     </div>
     <div id="userBadge" class="hidden flex items-center gap-2 text-xs">
       <span id="rolePill" class="px-2.5 py-1 rounded-full font-semibold bg-amber-100 text-amber-900"></span>
-      <button onclick="signOut()" class="text-slate-500 underline">Sign Out</button>
+      <button onclick="signOut()" class="text-slate-500 underline hover:text-slate-700">Sign Out</button>
     </div>
   </header>
 
@@ -63,12 +70,24 @@
   <!-- MAIN APP WORKSPACE -->
   <main id="appSection" class="hidden max-w-2xl mx-auto px-4 pt-4 space-y-5">
 
-    <!-- HONEYBOOK PIPELINE SUMMARY BAR -->
+    <!-- CASE STATUS SUMMARY BAR -->
     <div class="grid grid-cols-4 gap-2 text-center bg-white p-3 rounded-2xl shadow-sm border border-slate-100">
-      <div><div id="countSpotted" class="font-bold text-lg text-red-600">0</div><div class="text-[11px] text-slate-500">Spotted</div></div>
-      <div><div id="countClaimed" class="font-bold text-lg text-amber-600">0</div><div class="text-[11px] text-slate-500">Claimed</div></div>
-      <div><div id="countTNR" class="font-bold text-lg text-blue-600">0</div><div class="text-[11px] text-slate-500">Vet / TNR</div></div>
-      <div><div id="countAdopted" class="font-bold text-lg text-emerald-600">0</div><div class="text-[11px] text-slate-500">Safe / Home</div></div>
+      <div>
+        <div id="countSpotted" class="font-bold text-lg text-red-600">0</div>
+        <div class="text-[11px] text-slate-500">Spotted</div>
+      </div>
+      <div>
+        <div id="countClaimed" class="font-bold text-lg text-amber-600">0</div>
+        <div class="text-[11px] text-slate-500">Claimed</div>
+      </div>
+      <div>
+        <div id="countTNR" class="font-bold text-lg text-blue-600">0</div>
+        <div class="text-[11px] text-slate-500">Vet / TNR</div>
+      </div>
+      <div>
+        <div id="countAdopted" class="font-bold text-lg text-emerald-600">0</div>
+        <div class="text-[11px] text-slate-500">Safe / Home</div>
+      </div>
     </div>
 
     <!-- VIEW TABS -->
@@ -89,7 +108,7 @@
       </div>
     </div>
 
-    <!-- TAB 2: NEXTDOOR FEED + HONEYBOOK PIPELINE -->
+    <!-- TAB 2: NEIGHBORHOOD FEED -->
     <div id="viewFeed" class="hidden space-y-4">
       <div id="casesContainer" class="space-y-4"></div>
     </div>
@@ -115,16 +134,14 @@
 
   </main>
 
-  <footer class="text-center text-xs text-slate-400 mt-10">
-    © 2026 Porch Light™. All Rights Reserved.
+  <footer class="text-center text-xs text-slate-400 mt-10 pb-5">
+    © 2026 Porch Light™. All Rights Reserved. | Florida TNR & Stray Rescue Network
   </footer>
 
   <script>
-    // Load Supabase credentials from environment or use placeholder
-    const SUPABASE_URL = window.location.hostname === 'localhost' 
-      ? 'https://YOUR_PROJECT.supabase.co'
-      : 'https://YOUR_PROJECT.supabase.co';
-    const SUPABASE_ANON_KEY = 'YOUR_SUPABASE_ANON_KEY_HERE';
+    // PRODUCTION SUPABASE CONFIGURATION - PASTE YOUR CREDENTIALS BELOW
+    const SUPABASE_URL = 'https://YOUR_PROJECT.supabase.co'; // Replace with your Supabase project URL
+    const SUPABASE_ANON_KEY = 'YOUR_SUPABASE_ANON_KEY_HERE'; // Replace with your anon public key (line 183)
     
     // Initialize Supabase client
     const { createClient } = window.supabase;
@@ -133,7 +150,7 @@
     let authMode = 'signin';
     let currentUser = null;
     let currentProfile = { full_name: 'Neighbor', role: 'Neighbor', zip_code: '33569' };
-    let map, markersLayer, casesMarkers = {};
+    let map;
 
     // RIVERVIEW & HILLSBOROUGH RESCUE CLINICS / HUBS
     const clinics = [
@@ -166,7 +183,7 @@
           const role = document.getElementById('userRole').value;
           
           const { data, error } = await sb.auth.signUp({ email, password });
-          if (error) { msg.innerText = `Error: ${error.message}`; return; }
+          if (error) { msg.innerText = `❌ ${error.message}`; msg.className = 'text-xs text-center text-red-600 mt-3'; return; }
           
           if (data.user) {
             await sb.from('profiles').insert({ 
@@ -176,25 +193,30 @@
               role 
             });
             msg.className = 'text-xs text-center text-emerald-600 mt-3';
-            msg.innerText = 'Account created! Signing you in...';
+            msg.innerText = '✅ Account created! Signing you in...';
             setTimeout(() => initSession(data.user), 800);
           }
         } else {
           const { data, error } = await sb.auth.signInWithPassword({ email, password });
-          if (error) { msg.innerText = `Error: ${error.message}`; return; }
+          if (error) { msg.innerText = `❌ ${error.message}`; msg.className = 'text-xs text-center text-red-600 mt-3'; return; }
           initSession(data.user);
         }
       } catch (err) {
-        msg.innerText = `Error: ${err.message}`;
+        msg.innerText = `❌ ${err.message}`;
+        msg.className = 'text-xs text-center text-red-600 mt-3';
       }
     }
 
     async function initSession(user) {
       currentUser = user;
-      const { data, error } = await sb.from('profiles').select('*').eq('id', user.id).single();
-      if (data) {
-        currentProfile = data;
-        document.getElementById('rolePill').innerText = currentProfile.role;
+      try {
+        const { data, error } = await sb.from('profiles').select('*').eq('id', user.id).single();
+        if (data) {
+          currentProfile = data;
+          document.getElementById('rolePill').innerText = currentProfile.role;
+        }
+      } catch (err) {
+        console.log('Profile query:', err);
       }
       showAppSection();
       initMap();
@@ -209,6 +231,8 @@
       document.getElementById('userBadge').classList.add('hidden');
       document.getElementById('email').value = '';
       document.getElementById('password').value = '';
+      document.getElementById('fullName').value = '';
+      document.getElementById('zipCode').value = '';
     }
 
     function showAppSection() {
@@ -252,11 +276,11 @@
       // Add clinic markers
       clinics.forEach(clinic => {
         L.circleMarker([clinic.lat, clinic.lng], {
-          radius: 6,
+          radius: 8,
           fillColor: '#8B5CF6',
           color: '#6D28D9',
           weight: 2,
-          opacity: 0.8,
+          opacity: 0.9,
           fillOpacity: 0.8
         }).bindPopup(`<strong>${clinic.name}</strong><br>${clinic.info}`).addTo(map);
       });
@@ -265,6 +289,8 @@
     // ===== CASE MANAGEMENT =====
     async function createCase(e) {
       e.preventDefault();
+      if (!currentUser) { alert('Please sign in first'); return; }
+      
       const animalType = document.getElementById('animalType').value;
       const neighborhood = document.getElementById('neighborhood').value;
       const caseZip = document.getElementById('caseZip').value;
@@ -282,12 +308,12 @@
         });
 
         if (error) throw error;
-        alert('Case posted! Trappers will be notified.');
+        alert('✅ Case posted! Trappers will be notified.');
         document.getElementById('authForm').reset();
-        switchTab('map');
+        switchTab('feed');
         loadCases();
       } catch (err) {
-        alert(`Error: ${err.message}`);
+        alert(`❌ Error: ${err.message}`);
       }
     }
 
@@ -301,12 +327,16 @@
 
         let spotted = 0, claimed = 0, tnr = 0, adopted = 0;
 
-        data.forEach(caseItem => {
+        if (!data || data.length === 0) {
+          casesContainer.innerHTML = '<p class="text-center text-slate-500 py-8">No cases reported yet. Be the first to spot a stray!</p>';
+        }
+
+        data?.forEach(caseItem => {
           const statusColor = {
-            'Spotted': 'text-red-600',
-            'Claimed': 'text-amber-600',
-            'Vet / TNR': 'text-blue-600',
-            'Safe / Home': 'text-emerald-600'
+            'Spotted': 'spotted',
+            'Claimed': 'claimed',
+            'Vet / TNR': 'tnr',
+            'Safe / Home': 'adopted'
           };
 
           casesContainer.innerHTML += `
@@ -316,7 +346,7 @@
                   <h3 class="font-bold text-sm text-slate-800">${caseItem.animal_type}</h3>
                   <p class="text-xs text-slate-500">${caseItem.neighborhood}, ${caseItem.zip_code}</p>
                 </div>
-                <span class="px-2.5 py-1 rounded-full text-xs font-semibold ${statusColor[caseItem.status] || 'text-slate-600'} bg-slate-100">${caseItem.status}</span>
+                <span class="indicator-bubble ${statusColor[caseItem.status]}">${caseItem.status}</span>
               </div>
               <p class="text-xs text-slate-700 mb-3">${caseItem.description}</p>
               <select onchange="updateCaseStatus('${caseItem.id}', this.value)" class="w-full px-2 py-1 border rounded text-xs">
@@ -349,7 +379,7 @@
         if (error) throw error;
         loadCases();
       } catch (err) {
-        alert(`Error updating case: ${err.message}`);
+        alert(`❌ Error updating case: ${err.message}`);
       }
     }
 
