@@ -129,6 +129,7 @@
     let authMode = 'signin';
     let currentUser = null;
     let currentProfile = { full_name: 'Neighbor', role: 'Neighbor', zip_code: '33569' };
+    let authGeneration = 0;
     let map, markersLayer;
     let cases = [];
 
@@ -146,7 +147,7 @@
     function esc(v) {
       const d = document.createElement('div');
       d.textContent = v == null ? '' : String(v);
-      return d.innerHTML;
+      return d.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     }
 
     function toggleAuthMode(mode) {
@@ -180,28 +181,34 @@
         }
         msg.className = 'text-xs text-center text-emerald-600 mt-3';
         msg.innerText = 'Account created! Signing you in...';
-        await initSession(data.user);
       } else {
         const { data, error } = await sb.auth.signInWithPassword({ email, password });
         if (error) { msg.innerText = error.message; return; }
-        await initSession(data.user);
       }
     }
 
     async function signOut() {
       if (sb) await sb.auth.signOut();
+      clearSession();
+    }
+
+    function clearSession(invalidatePending = true) {
+      if (invalidatePending) authGeneration++;
       currentUser = null;
+      currentProfile = { full_name: 'Neighbor', role: 'Neighbor', zip_code: '33569' };
       window.pendingLatLng = null;
       cases = [];
+      if (markersLayer) markersLayer.clearLayers();
       document.getElementById('userBadge').classList.add('hidden');
       document.getElementById('appSection').classList.add('hidden');
       document.getElementById('authSection').classList.remove('hidden');
       document.getElementById('authForm').reset();
     }
 
-    async function initSession(user) {
+    async function initSession(user, generation = authGeneration) {
       if (!user) return;
       const { data, error } = await sb.from('profiles').select('*').eq('id', user.id).maybeSingle();
+      if (generation !== authGeneration) return;
       if (error) {
         const msg = document.getElementById('authMsg');
         msg.className = 'text-xs text-center text-red-500 mt-3';
@@ -213,6 +220,7 @@
         const m = user.user_metadata || {};
         const profile = { id: user.id, full_name: m.full_name || 'Neighbor', role: m.role || 'Neighbor', zip_code: m.zip_code || '33569' };
         const { error: insertError } = await sb.from('profiles').insert(profile);
+        if (generation !== authGeneration) return;
         if (insertError) {
           const msg = document.getElementById('authMsg');
           msg.className = 'text-xs text-center text-red-500 mt-3';
@@ -229,7 +237,7 @@
       document.getElementById('caseZip').value = currentProfile.zip_code || '';
       initMap();
       switchTab('map');
-      await loadCases();
+      await loadCases(generation);
     }
 
     function switchTab(tab) {
@@ -241,6 +249,7 @@
       document.getElementById('navMap').className = tab === 'map' ? active : 'flex-1 py-2 rounded-lg text-slate-600';
       document.getElementById('navFeed').className = tab === 'feed' ? active : 'flex-1 py-2 rounded-lg text-slate-600';
       document.getElementById('navPost').className = tab === 'post' ? active : 'flex-1 py-2 rounded-lg text-amber-600';
+      if (tab === 'feed' && currentUser) loadCases();
       if (tab === 'map' && map) setTimeout(() => map.invalidateSize(), 50);
     }
 
@@ -302,8 +311,9 @@
       switchTab('feed');
     }
 
-    async function loadCases() {
+    async function loadCases(generation = authGeneration) {
       const { data, error } = await sb.from('cases').select('*').order('created_at', { ascending: false });
+      if (generation !== authGeneration) return;
       if (error) { document.getElementById('casesContainer').innerText = 'Could not load cases: ' + error.message; return; }
       cases = data || [];
       renderCases();
@@ -346,13 +356,23 @@
       }
     }
 
-    (async function boot() {
+    (function boot() {
       if (!sb) {
         document.getElementById('authMsg').innerText = 'Supabase is not configured. Copy .env.example to .env and run: node build-config.js';
         return;
       }
-      const { data } = await sb.auth.getSession();
-      if (data.session) initSession(data.session.user);
+      sb.auth.onAuthStateChange((_event, session) => {
+        const generation = ++authGeneration;
+        setTimeout(() => {
+          if (generation !== authGeneration) return;
+          if (!session) {
+            clearSession(false);
+            return;
+          }
+          if (currentUser && currentUser.id !== session.user.id) clearSession(false);
+          initSession(session.user, generation);
+        }, 0);
+      });
     })();
   </script>
 </body>
