@@ -146,7 +146,7 @@
       document.getElementById('tabSignUp').className = mode === 'signup' ? 'flex-1 py-1.5 rounded-md bg-white shadow-sm text-slate-800' : 'flex-1 py-1.5 rounded-md text-slate-500';
       document.getElementById('authBtn').innerText = mode === 'signin' ? 'Sign In to Rescue Map' : 'Create Free Account';
     }
-
+     sb_publishable_pkKU5IN-01CSyGeuda8JiQ_8S31vxMz
     async function handleAuth(e) {
       e.preventDefault();
       const email = document.getElementById('email').value;
