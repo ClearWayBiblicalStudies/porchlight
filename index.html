@@ -374,3 +374,79 @@
         msg.innerText = err.message || 'Authentication failed.';
       } finally { authBtn.disabled = false; }
     }
+    async function initSession(user) {
+      currentUser = user;
+      const meta = user.user_metadata || {};
+      currentProfile = { full_name: meta.full_name || 'Neighbor', role: meta.role || 'Neighbor', zip_code: meta.zip_code || '33569' };
+      document.getElementById('authSection').classList.add('hidden');
+      document.getElementById('appSection').classList.remove('hidden');
+      document.getElementById('userBadge').classList.remove('hidden');
+      document.getElementById('rolePill').innerText = `${currentProfile.full_name} • ${currentProfile.role}`;
+      initMap();
+      await loadCases();
+    }
+    async function signOut() {
+      await sb.auth.signOut();
+      currentUser = null;
+      document.getElementById('appSection').classList.add('hidden');
+      document.getElementById('userBadge').classList.add('hidden');
+      document.getElementById('authSection').classList.remove('hidden');
+    }
+    function switchTab(tab) {
+      ['viewMap', 'viewFeed', 'viewPost'].forEach(id => document.getElementById(id).classList.add('hidden'));
+      document.getElementById('navMap').className = 'flex-1 py-2 rounded-lg text-slate-600';
+      document.getElementById('navFeed').className = 'flex-1 py-2 rounded-lg text-slate-600';
+      document.getElementById('navPost').className = 'flex-1 py-2 rounded-lg text-amber-600';
+      if (tab === 'map') {
+        document.getElementById('viewMap').classList.remove('hidden');
+        document.getElementById('navMap').className = 'flex-1 py-2 rounded-lg bg-slate-800 text-white';
+        if (map) setTimeout(() => map.invalidateSize(), 100);
+      } else if (tab === 'feed') {
+        document.getElementById('viewFeed').classList.remove('hidden');
+        document.getElementById('navFeed').className = 'flex-1 py-2 rounded-lg bg-slate-800 text-white';
+      } else if (tab === 'post') {
+        document.getElementById('viewPost').classList.remove('hidden');
+        document.getElementById('navPost').className = 'flex-1 py-2 rounded-lg bg-amber-500 text-white';
+      }
+    }
+    function initMap() {
+      if (map) return;
+      map = L.map('map').setView([27.8661, -82.3265], 11);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
+      markersLayer = L.layerGroup().addTo(map);
+      clinics.forEach(c => L.marker([c.lat, c.lng]).addTo(map).bindPopup(`<strong>🏥 ${c.name}</strong><br><span style="font-size:12px;">${c.info}</span>`));
+    }
+    async function loadCases() {
+      const container = document.getElementById('casesContainer');
+      const { data, error } = await sb.from('cases').select('*').order('created_at', { ascending: false });
+      if (error) { container.innerHTML = `<div class="bg-white p-4 rounded-xl text-sm text-slate-500 text-center">No cases loaded yet (${error.message}). Click "+ Pin Stray" to report the first sighting!</div>`; return; }
+      const cases = data || [];
+      document.getElementById('countSpotted').innerText = cases.filter(c => (c.status || 'spotted') === 'spotted').length;
+      document.getElementById('countClaimed').innerText = cases.filter(c => c.status === 'claimed').length;
+      document.getElementById('countTNR').innerText = cases.filter(c => c.status === 'tnr').length;
+      document.getElementById('countAdopted').innerText = cases.filter(c => c.status === 'adopted').length;
+      if (markersLayer) markersLayer.clearLayers();
+      if (cases.length === 0) { container.innerHTML = `<div class="bg-white p-6 rounded-2xl text-center text-sm text-slate-500 border border-slate-100">No active sightings reported yet. Tap <strong>+ Pin Stray</strong> to add the first one!</div>`; return; }
+      container.innerHTML = cases.map(c => {
+        const status = c.status || 'spotted';
+        const lat = c.lat || (27.8661 + (Math.random() - 0.5) * 0.06);
+        const lng = c.lng || (-82.3265 + (Math.random() - 0.5) * 0.06);
+        if (markersLayer) L.circleMarker([lat, lng], { radius: 9, fillColor: status === 'adopted' ? '#16A34A' : status === 'tnr' ? '#2563EB' : status === 'claimed' ? '#D97706' : '#DC2626', color: '#fff', weight: 2, fillOpacity: 0.9 }).addTo(markersLayer).bindPopup(`<strong>🐾 ${c.animal_type || 'Stray'}</strong><br>${c.neighborhood || ''} (${c.zip_code || ''})<br><em>${c.description || ''}</em>`);
+        return `<div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-100 space-y-2"><div class="flex items-center justify-between"><span class="font-bold text-slate-800">${c.animal_type || 'Stray'}</span><span class="indicator-bubble ${status}">${status.toUpperCase()}</span></div><div class="text-xs text-slate-500">📍 ${c.neighborhood || 'Riverview'} • ${c.zip_code || ''}</div><p class="text-sm text-slate-700">${c.description || ''}</p><div class="flex gap-2 pt-2"><button type="button" onclick="updateStatus('${c.id}', 'claimed')" class="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 text-xs font-medium">Claim</button><button type="button" onclick="updateStatus('${c.id}', 'tnr')" class="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-800 text-xs font-medium">Vet / TNR</button><button type="button" onclick="updateStatus('${c.id}', 'adopted')" class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 text-xs font-medium">Safe / Home</button></div></div>`;
+      }).join('');
+    }
+    async function createCase(e) {
+      e.preventDefault();
+      const { error } = await sb.from('cases').insert([{ animal_type: document.getElementById('animalType').value, neighborhood: document.getElementById('neighborhood').value.trim(), zip_code: document.getElementById('caseZip').value.trim(), description: document.getElementById('description').value.trim(), status: 'spotted', user_id: currentUser?.id || null }]);
+      if (error) { alert('Could not post sighting: ' + error.message); return; }
+      document.getElementById('caseForm').reset();
+      switchTab('feed');
+      await loadCases();
+    }
+    async function updateStatus(id, status) {
+      const { error } = await sb.from('cases').update({ status }).eq('id', id);
+      if (!error) await loadCases();
+    }
+  </script>
+</body>
+</html>
