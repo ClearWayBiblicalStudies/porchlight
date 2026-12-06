@@ -178,7 +178,6 @@
           toggleAuthMode('signin');
           return;
         }
-        await sb.from('profiles').upsert({ id: data.user.id, full_name: fullName, zip_code: zipCode, role });
         msg.className = 'text-xs text-center text-emerald-600 mt-3';
         msg.innerText = 'Account created! Signing you in...';
         await initSession(data.user);
@@ -192,6 +191,7 @@
     async function signOut() {
       if (sb) await sb.auth.signOut();
       currentUser = null;
+      window.pendingLatLng = null;
       cases = [];
       document.getElementById('userBadge').classList.add('hidden');
       document.getElementById('appSection').classList.add('hidden');
@@ -201,13 +201,27 @@
 
     async function initSession(user) {
       if (!user) return;
-      currentUser = user;
-      const { data } = await sb.from('profiles').select('*').eq('id', user.id).maybeSingle();
+      const { data, error } = await sb.from('profiles').select('*').eq('id', user.id).maybeSingle();
+      if (error) {
+        const msg = document.getElementById('authMsg');
+        msg.className = 'text-xs text-center text-red-500 mt-3';
+        msg.innerText = 'Could not load profile: ' + error.message;
+        return;
+      }
       if (data) currentProfile = data;
       else {
         const m = user.user_metadata || {};
-        currentProfile = { full_name: m.full_name || 'Neighbor', role: m.role || 'Neighbor', zip_code: m.zip_code || '33569' };
+        const profile = { id: user.id, full_name: m.full_name || 'Neighbor', role: m.role || 'Neighbor', zip_code: m.zip_code || '33569' };
+        const { error: insertError } = await sb.from('profiles').insert(profile);
+        if (insertError) {
+          const msg = document.getElementById('authMsg');
+          msg.className = 'text-xs text-center text-red-500 mt-3';
+          msg.innerText = 'Could not save profile: ' + insertError.message;
+          return;
+        }
+        currentProfile = profile;
       }
+      currentUser = user;
       document.getElementById('rolePill').innerText = currentProfile.role;
       document.getElementById('userBadge').classList.remove('hidden');
       document.getElementById('authSection').classList.add('hidden');
@@ -251,10 +265,14 @@
     async function geocodeZip(zip) {
       try {
         const r = await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=us&postalcode=' + encodeURIComponent(zip));
+        if (!r.ok) return null;
         const j = await r.json();
-        if (j[0]) return { lat: parseFloat(j[0].lat), lng: parseFloat(j[0].lon) };
+        if (j[0]) {
+          const lat = parseFloat(j[0].lat), lng = parseFloat(j[0].lon);
+          if (Number.isFinite(lat) && Number.isFinite(lng)) return { lat, lng };
+        }
       } catch (_) { /* fall through */ }
-      return { lat: 27.8661, lng: -82.3265 };
+      return null;
     }
 
     async function createCase(e) {
@@ -264,6 +282,7 @@
       const pos = window.pendingLatLng
         ? { lat: window.pendingLatLng.lat, lng: window.pendingLatLng.lng }
         : await geocodeZip(zip);
+      if (!pos) { alert('Could not locate that ZIP. Please select a location on the map.'); return; }
       const row = {
         user_id: currentUser.id,
         animal_type: document.getElementById('animalType').value,
@@ -308,12 +327,12 @@
           '<span class="text-xs font-semibold px-2 py-0.5 rounded-full text-white" style="background:' + (STATUS_COLORS[c.status] || '#64748B') + '">' + esc(c.status) + '</span></div>' +
           '<div class="text-xs text-slate-500 mb-2">' + esc(c.neighborhood) + ' • ' + esc(c.zip_code) + '</div>' +
           '<p class="text-sm">' + esc(c.description) + '</p>' +
-          (canAdvance ? '<button data-id="' + esc(c.id) + '" data-next="' + esc(next) + '" class="advance mt-3 text-xs px-3 py-1.5 rounded-lg bg-slate-800 text-white">Move to ' + esc(next) + '</button>' : '') +
+          (canAdvance ? '<button data-id="' + esc(c.id) + '" data-status="' + esc(c.status) + '" data-next="' + esc(next) + '" class="advance mt-3 text-xs px-3 py-1.5 rounded-lg bg-slate-800 text-white">Move to ' + esc(next) + '</button>' : '') +
           '</div>';
       }).join('') : '<p class="text-sm text-slate-500 text-center">No cases yet. Pin the first stray!</p>';
 
       box.querySelectorAll('button.advance').forEach(b => b.addEventListener('click', async () => {
-        const { error } = await sb.from('cases').update({ status: b.dataset.next }).eq('id', b.dataset.id);
+        const { error } = await sb.from('cases').update({ status: b.dataset.next }).eq('id', b.dataset.id).eq('status', b.dataset.status);
         if (error) alert(error.message); else loadCases();
       }));
 
