@@ -120,8 +120,16 @@
   <script src="config.js"></script>
   <script>
     const { SUPABASE_URL, SUPABASE_ANON_KEY } = window.PORCHLIGHT_CONFIG || window;
-    const configured = SUPABASE_URL && SUPABASE_ANON_KEY &&
-      !SUPABASE_URL.includes('your-project') && !SUPABASE_ANON_KEY.includes('your-supabase');
+    let configured = false;
+    try {
+      const url = new URL(SUPABASE_URL);
+      configured = url.protocol === 'https:' && url.hostname !== 'supabase.co' &&
+        !url.hostname.includes('your-project') && typeof SUPABASE_ANON_KEY === 'string' &&
+        !!SUPABASE_ANON_KEY.trim() && !SUPABASE_ANON_KEY.includes('your-supabase') &&
+        !SUPABASE_ANON_KEY.includes('...') && !SUPABASE_ANON_KEY.includes('…');
+    } catch (error) {
+      configured = false;
+    }
     let startupError = configured
       ? (!window.supabase?.createClient
         ? 'The Supabase library did not load. Check your internet connection and reload.'
@@ -244,7 +252,7 @@
       const { data, error } = await sb.from('profiles').select('*').eq('id', user.id).maybeSingle();
       if (generation !== authGeneration) return;
       if (error) {
-        showAuthMessage('Could not load profile: ' + error.message);
+        showAuthMessage('Could not load profile: ' + error.message + '. Check that supabase/schema.sql has been applied to this project.');
         return;
       }
       if (data) currentProfile = data;
@@ -254,7 +262,7 @@
         const { error: insertError } = await sb.from('profiles').insert(profile);
         if (generation !== authGeneration) return;
         if (insertError) {
-          showAuthMessage('Could not save profile: ' + insertError.message);
+          showAuthMessage('Could not save profile: ' + insertError.message + '. Check that supabase/schema.sql has been applied to this project.');
           return;
         }
         currentProfile = profile;
