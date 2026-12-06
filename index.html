@@ -123,8 +123,19 @@
   <script src="config.js"></script>
   <script>
     const { SUPABASE_URL, SUPABASE_ANON_KEY } = window.PORCHLIGHT_CONFIG || {};
-    const configured = SUPABASE_URL && SUPABASE_ANON_KEY && !SUPABASE_URL.includes('your-project');
-    const sb = configured ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
+    const configured = SUPABASE_URL && SUPABASE_ANON_KEY &&
+      !SUPABASE_URL.includes('your-project') && !SUPABASE_ANON_KEY.includes('your-supabase');
+    let startupError = configured
+      ? (!window.supabase?.createClient ? 'The Supabase library did not load. Check your internet connection and reload.' : '')
+      : 'Supabase is not configured. Set SUPABASE_URL and SUPABASE_ANON_KEY in .env, run node build-config.js, then reload.';
+    let sb = null;
+    if (configured && !startupError) {
+      try {
+        sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+      } catch (error) {
+        startupError = 'Supabase configuration is invalid: ' + error.message;
+      }
+    }
 
     let authMode = 'signin';
     let currentUser = null;
@@ -158,32 +169,44 @@
       document.getElementById('authBtn').innerText = mode === 'signin' ? 'Sign In to Rescue Map' : 'Create Free Account';
     }
 
+    function showAuthMessage(text, success = false) {
+      const msg = document.getElementById('authMsg');
+      msg.className = 'text-xs text-center ' + (success ? 'text-emerald-600' : 'text-red-500') + ' mt-3';
+      msg.innerText = text;
+    }
+
     async function handleAuth(e) {
       e.preventDefault();
-      const msg = document.getElementById('authMsg');
-      msg.className = 'text-xs text-center text-red-500 mt-3';
-      msg.innerText = '';
-      if (!sb) { msg.innerText = 'Supabase is not configured. Copy .env.example to .env and run: node build-config.js'; return; }
+      if (!sb) { showAuthMessage(startupError); return; }
       const email = document.getElementById('email').value.trim();
       const password = document.getElementById('password').value;
+      const button = document.getElementById('authBtn');
+      button.disabled = true;
+      button.innerText = authMode === 'signup' ? 'Creating account…' : 'Signing in…';
 
-      if (authMode === 'signup') {
-        const fullName = document.getElementById('fullName').value || 'Community Member';
-        const zipCode = document.getElementById('zipCode').value || '33569';
-        const role = document.getElementById('userRole').value;
-        const { data, error } = await sb.auth.signUp({ email, password, options: { data: { full_name: fullName, zip_code: zipCode, role } } });
-        if (error) { msg.innerText = error.message; return; }
-        if (!data.session) {
-          msg.className = 'text-xs text-center text-emerald-600 mt-3';
-          msg.innerText = 'Account created! Check your email to confirm, then sign in.';
-          toggleAuthMode('signin');
-          return;
+      try {
+        if (authMode === 'signup') {
+          const fullName = document.getElementById('fullName').value || 'Community Member';
+          const zipCode = document.getElementById('zipCode').value || '33569';
+          const role = document.getElementById('userRole').value;
+          const { data, error } = await sb.auth.signUp({ email, password, options: { data: { full_name: fullName, zip_code: zipCode, role } } });
+          if (error) { showAuthMessage(error.message); return; }
+          if (!data.session) {
+            toggleAuthMode('signin');
+            showAuthMessage('Account created. Check your email to confirm, then sign in.', true);
+            return;
+          }
+          showAuthMessage('Account created. Loading your workspace…', true);
+        } else {
+          const { error } = await sb.auth.signInWithPassword({ email, password });
+          if (error) { showAuthMessage(error.message); return; }
+          showAuthMessage('Signed in. Loading your workspace…', true);
         }
-        msg.className = 'text-xs text-center text-emerald-600 mt-3';
-        msg.innerText = 'Account created! Signing you in...';
-      } else {
-        const { data, error } = await sb.auth.signInWithPassword({ email, password });
-        if (error) { msg.innerText = error.message; return; }
+      } catch (error) {
+        showAuthMessage(error.message || 'Could not reach Supabase. Check your connection and try again.');
+      } finally {
+        button.disabled = false;
+        button.innerText = authMode === 'signin' ? 'Sign In to Rescue Map' : 'Create Free Account';
       }
     }
 
@@ -210,9 +233,7 @@
       const { data, error } = await sb.from('profiles').select('*').eq('id', user.id).maybeSingle();
       if (generation !== authGeneration) return;
       if (error) {
-        const msg = document.getElementById('authMsg');
-        msg.className = 'text-xs text-center text-red-500 mt-3';
-        msg.innerText = 'Could not load profile: ' + error.message;
+        showAuthMessage('Could not load profile: ' + error.message);
         return;
       }
       if (data) currentProfile = data;
@@ -222,9 +243,7 @@
         const { error: insertError } = await sb.from('profiles').insert(profile);
         if (generation !== authGeneration) return;
         if (insertError) {
-          const msg = document.getElementById('authMsg');
-          msg.className = 'text-xs text-center text-red-500 mt-3';
-          msg.innerText = 'Could not save profile: ' + insertError.message;
+          showAuthMessage('Could not save profile: ' + insertError.message);
           return;
         }
         currentProfile = profile;
@@ -358,7 +377,7 @@
 
     (function boot() {
       if (!sb) {
-        document.getElementById('authMsg').innerText = 'Supabase is not configured. Copy .env.example to .env and run: node build-config.js';
+        showAuthMessage(startupError);
         return;
       }
       sb.auth.onAuthStateChange((_event, session) => {
@@ -370,7 +389,9 @@
             return;
           }
           if (currentUser && currentUser.id !== session.user.id) clearSession(false);
-          initSession(session.user, generation);
+          initSession(session.user, generation).catch(error => {
+            if (generation === authGeneration) showAuthMessage('Could not load your account: ' + error.message);
+          });
         }, 0);
       });
     })();
