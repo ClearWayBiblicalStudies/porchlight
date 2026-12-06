@@ -4,33 +4,31 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Porch Light™ — Florida TNR & Stray Rescue Network</title>
-  <script src="https://tailwindcss.com"></script>
-  <link rel="stylesheet" href="https://unpkg.com" />
-  <script src="https://unpkg.com"></script>
-  <script src="https://jsdelivr.net"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
-    * { margin: 0; padding: 0; box-sizing: border-box; }
     body { background-color: #FAF8F5; color: #2D3136; font-family: system-ui, -apple-system, sans-serif; }
+    .porch-light-logo { max-width: 240px; height: auto; }
     #map { height: 420px; width: 100%; border-radius: 14px; z-index: 1; }
-    .porch-light-logo { height: 50px; width: auto; }
-    .indicator-bubble { font-size: 12px; padding: 3px 8px; border-radius: 12px; display: inline-block; margin: 2px; }
-    .spotted { background-color: #FEE2E2; color: #991B1B; }
-    .claimed { background-color: #FEF3C7; color: #92400E; }
-    .tnr { background-color: #DBEAFE; color: #1E3A8A; }
-    .adopted { background-color: #DCFCE7; color: #166534; }
   </style>
 </head>
 <body class="pb-20">
+
+  <!-- TOP HEADER -->
   <header class="bg-white border-b border-amber-100 sticky top-0 z-30 px-4 py-3 flex items-center justify-between shadow-sm">
-    <div class="flex items-center gap-2">
-      <img src="Porchlightimage.png" alt="Porch Light Logo" class="porch-light-logo" onerror="this.style.display='none'">
+    <div class="flex items-center gap-3">
+      <img src="Porchlightimage.png" alt="Porch Light Logo" class="porch-light-logo" style="max-height: 45px;">
       <span class="font-bold text-xl tracking-tight text-slate-800">porch light<sup class="text-xs text-slate-500">™</sup></span>
     </div>
     <div id="userBadge" class="hidden flex items-center gap-2 text-xs">
       <span id="rolePill" class="px-2.5 py-1 rounded-full font-semibold bg-amber-100 text-amber-900"></span>
-      <button type="button" onclick="signOut()" class="text-slate-500 underline hover:text-slate-700">Sign Out</button>
+      <button onclick="signOut()" class="text-slate-500 underline">Sign Out</button>
     </div>
   </header>
+
+  <!-- AUTH / SIGN-IN GATE -->
   <section id="authSection" class="max-w-md mx-auto mt-10 px-4">
     <div class="bg-white p-6 rounded-2xl shadow-md border border-slate-100">
       <div class="text-center mb-6">
@@ -38,21 +36,20 @@
         <h1 class="text-2xl font-bold text-slate-800">Welcome to Porch Light</h1>
         <p class="text-sm text-slate-500 mt-1">Florida's neighborhood TNR map, stray watch & rescue workspace.</p>
       </div>
+
       <div class="flex gap-2 mb-4 bg-slate-100 p-1 rounded-lg text-sm font-medium">
-        <button id="tabSignIn" type="button" onclick="toggleAuthMode('signin')" class="flex-1 py-1.5 rounded-md bg-white shadow-sm text-slate-800">Sign In</button>
-        <button id="tabSignUp" type="button" onclick="toggleAuthMode('signup')" class="flex-1 py-1.5 rounded-md text-slate-500">Join Free</button>
+        <button id="tabSignIn" onclick="toggleAuthMode('signin')" class="flex-1 py-1.5 rounded-md bg-white shadow-sm text-slate-800">Sign In</button>
+        <button id="tabSignUp" onclick="toggleAuthMode('signup')" class="flex-1 py-1.5 rounded-md text-slate-500">Join Free</button>
       </div>
+
       <form id="authForm" onsubmit="handleAuth(event)" class="space-y-3">
         <div id="signupFields" class="hidden space-y-3">
           <input id="fullName" type="text" placeholder="Full Name" class="w-full px-3.5 py-2.5 border rounded-xl text-sm" />
           <input id="zipCode" type="text" placeholder="Florida Zip Code (e.g. 33569)" class="w-full px-3.5 py-2.5 border rounded-xl text-sm" />
-          <select id="userRole" class="w-full px-3.5 py-2.5 border rounded-xl text-sm bg-white">
-            <option value="Neighbor">Role: Neighbor / Stray Spotter</option>
-            <option value="Verified Trapper">Role: Verified TNR Trapper</option>
-          </select>
+          <p class="text-xs text-slate-500">New accounts start as Neighbor. Trapper access is granted by an administrator.</p>
         </div>
         <input id="email" type="email" required placeholder="Email Address" class="w-full px-3.5 py-2.5 border rounded-xl text-sm" />
-        <input id="password" type="password" required minlength="6" placeholder="Password (min 6 chars)" class="w-full px-3.5 py-2.5 border rounded-xl text-sm" />
+        <input id="password" type="password" required placeholder="Password (min 6 chars)" class="w-full px-3.5 py-2.5 border rounded-xl text-sm" />
         <button type="submit" id="authBtn" class="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-semibold text-sm shadow">
           Sign In to Rescue Map
         </button>
@@ -60,30 +57,26 @@
       <p id="authMsg" class="text-xs text-center text-red-500 mt-3"></p>
     </div>
   </section>
+
+  <!-- MAIN APP WORKSPACE -->
   <main id="appSection" class="hidden max-w-2xl mx-auto px-4 pt-4 space-y-5">
+
+    <!-- HONEYBOOK PIPELINE SUMMARY BAR -->
     <div class="grid grid-cols-4 gap-2 text-center bg-white p-3 rounded-2xl shadow-sm border border-slate-100">
-      <div>
-        <div id="countSpotted" class="font-bold text-lg text-red-600">0</div>
-        <div class="text-[11px] text-slate-500">Spotted</div>
-      </div>
-      <div>
-        <div id="countClaimed" class="font-bold text-lg text-amber-600">0</div>
-        <div class="text-[11px] text-slate-500">Claimed</div>
-      </div>
-      <div>
-        <div id="countTNR" class="font-bold text-lg text-blue-600">0</div>
-        <div class="text-[11px] text-slate-500">Vet / TNR</div>
-      </div>
-      <div>
-        <div id="countAdopted" class="font-bold text-lg text-emerald-600">0</div>
-        <div class="text-[11px] text-slate-500">Safe / Home</div>
-      </div>
+      <div><div id="countSpotted" class="font-bold text-lg text-red-600">0</div><div class="text-[11px] text-slate-500">Spotted</div></div>
+      <div><div id="countClaimed" class="font-bold text-lg text-amber-600">0</div><div class="text-[11px] text-slate-500">Claimed</div></div>
+      <div><div id="countTNR" class="font-bold text-lg text-blue-600">0</div><div class="text-[11px] text-slate-500">Vet / TNR</div></div>
+      <div><div id="countAdopted" class="font-bold text-lg text-emerald-600">0</div><div class="text-[11px] text-slate-500">Safe / Home</div></div>
     </div>
+
+    <!-- VIEW TABS -->
     <div class="flex gap-2 bg-white p-1.5 rounded-xl shadow-sm border border-slate-100 text-sm font-semibold">
-      <button type="button" onclick="switchTab('map')" id="navMap" class="flex-1 py-2 rounded-lg bg-slate-800 text-white">🗺️ Live Map</button>
-      <button type="button" onclick="switchTab('feed')" id="navFeed" class="flex-1 py-2 rounded-lg text-slate-600">🏘️ Local Feed</button>
-      <button type="button" onclick="switchTab('post')" id="navPost" class="flex-1 py-2 rounded-lg text-amber-600">+ Pin Stray</button>
+      <button onclick="switchTab('map')" id="navMap" class="flex-1 py-2 rounded-lg bg-slate-800 text-white">🗺️ Live Map</button>
+      <button onclick="switchTab('feed')" id="navFeed" class="flex-1 py-2 rounded-lg text-slate-600">🏘️ Local Feed</button>
+      <button onclick="switchTab('post')" id="navPost" class="flex-1 py-2 rounded-lg text-amber-600">+ Pin Stray</button>
     </div>
+
+    <!-- TAB 1: INTERACTIVE MAP -->
     <div id="viewMap" class="space-y-3">
       <div class="bg-white p-3 rounded-2xl shadow-sm border border-slate-100">
         <div class="flex items-center justify-between mb-2">
@@ -93,12 +86,16 @@
         <div id="map"></div>
       </div>
     </div>
+
+    <!-- TAB 2: NEXTDOOR FEED + HONEYBOOK PIPELINE -->
     <div id="viewFeed" class="hidden space-y-4">
       <div id="casesContainer" class="space-y-4"></div>
     </div>
+
+    <!-- TAB 3: DROP A PIN FORM -->
     <div id="viewPost" class="hidden bg-white p-5 rounded-2xl shadow-sm border border-slate-100">
       <h2 class="font-bold text-lg mb-3">Report a Stray Cat, Colony, or Dog</h2>
-      <form id="caseForm" onsubmit="createCase(event)" class="space-y-3">
+      <form onsubmit="createCase(event)" class="space-y-3">
         <select id="animalType" class="w-full px-3.5 py-2.5 border rounded-xl text-sm bg-white">
           <option value="Cat (Single)">Cat (Single)</option>
           <option value="Cat Colony (Multiple)">Cat Colony (Multiple)</option>
@@ -113,340 +110,316 @@
         </button>
       </form>
     </div>
+
   </main>
-  <footer class="text-center text-xs text-slate-400 mt-10 pb-5">
+
+  <footer class="text-center text-xs text-slate-400 mt-10">
     © 2026 Porch Light™. All Rights Reserved. | Florida TNR & Stray Rescue Network
   </footer>
+
+  <script src="config.js"></script>
   <script>
-    const SUPABASE_URL = 'https://azrpjssldkqbpqdjrjhm.supabase.co';
-    const SUPABASE_ANON_KEY = 'sb_publishable_pkKU5IN-01CSyGeuda8JiQ_8S31vxMz';
-    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    const { SUPABASE_URL, SUPABASE_ANON_KEY } = window.PORCHLIGHT_CONFIG || window;
+    let configured = false;
+    try {
+      const url = new URL(SUPABASE_URL);
+      configured = url.protocol === 'https:' && url.hostname !== 'supabase.co' &&
+        !url.hostname.includes('your-project') && typeof SUPABASE_ANON_KEY === 'string' &&
+        !!SUPABASE_ANON_KEY.trim() && !SUPABASE_ANON_KEY.includes('your-supabase') &&
+        !SUPABASE_ANON_KEY.includes('...') && !SUPABASE_ANON_KEY.includes('…');
+    } catch (error) {
+      configured = false;
+    }
+    let startupError = configured
+      ? (!window.supabase?.createClient
+        ? 'The Supabase library did not load. Check your internet connection and reload.'
+        : !window.L ? 'The map library did not load. Check your internet connection and reload.' : '')
+      : 'Supabase is not configured. Set SUPABASE_URL and SUPABASE_ANON_KEY in config.js, then reload.';
+    let sb = null;
+    if (configured && !startupError) {
+      try {
+        sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+      } catch (error) {
+        startupError = 'Supabase configuration is invalid: ' + error.message;
+      }
+    }
+
     let authMode = 'signin';
     let currentUser = null;
     let currentProfile = { full_name: 'Neighbor', role: 'Neighbor', zip_code: '33569' };
-    let map = null;
-    let markersLayer = null;
+    let authGeneration = 0;
+    let map, markersLayer;
+    let cases = [];
+
+    // RIVERVIEW & HILLSBOROUGH RESCUE CLINICS / HUBS
     const clinics = [
       { name: 'First Ladies Farm & Sanctuary (TNVR)', lat: 27.8342, lng: -82.3018, info: '13028 Shadow Run Blvd, Riverview • (813) 477-9948' },
       { name: 'Hillsborough County Pet Resource Center (Free TNVR)', lat: 27.9496, lng: -82.3418, info: '440 N Falkenburg Rd, Tampa • (813) 301-7387' },
       { name: 'CARE No-Kill Shelter', lat: 27.7128, lng: -82.4112, info: '1528 27th St SE, Ruskin • (813) 645-2273' },
       { name: 'PetSmart Valrico Adoption Hub', lat: 27.8936, lng: -82.2435, info: '3313 Lithia Pinecrest Rd, Valrico' }
     ];
-    window.addEventListener('DOMContentLoaded', async () => {
-      try {
-        const { data: { session } } = await sb.auth.getSession();
-        if (session?.user) {
-          await initSession(session.user);
-        }
-      } catch (err) {
-        console.error('Session check failed:', err);
-      }
-    });
+
+    const STATUSES = ['Spotted', 'Claimed', 'Vet / TNR', 'Safe / Home'];
+    const STATUS_COLORS = { 'Spotted': '#DC2626', 'Claimed': '#D97706', 'Vet / TNR': '#2563EB', 'Safe / Home': '#059669' };
+
+    function normalizeStatus(status) {
+      const value = String(status || '').toLowerCase();
+      if (value === 'spotted') return 'Spotted';
+      if (value === 'claimed') return 'Claimed';
+      if (value === 'tnr' || value === 'vet / tnr') return 'Vet / TNR';
+      if (value === 'adopted' || value === 'safe / home') return 'Safe / Home';
+      return status;
+    }
+
+    function esc(v) {
+      const d = document.createElement('div');
+      d.textContent = v == null ? '' : String(v);
+      return d.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
     function toggleAuthMode(mode) {
       authMode = mode;
-      const signupFields = document.getElementById('signupFields');
-      const tabSignIn = document.getElementById('tabSignIn');
-      const tabSignUp = document.getElementById('tabSignUp');
-      const authBtn = document.getElementById('authBtn');
-      const msg = document.getElementById('authMsg');
-      msg.innerText = '';
-      if (mode === 'signup') {
-        signupFields.classList.remove('hidden');
-        tabSignUp.className = 'flex-1 py-1.5 rounded-md bg-white shadow-sm text-slate-800';
-        tabSignIn.className = 'flex-1 py-1.5 rounded-md text-slate-500';
-        authBtn.innerText = 'Create Free Rescue Account';
-      } else {
-        signupFields.classList.add('hidden');
-        tabSignIn.className = 'flex-1 py-1.5 rounded-md bg-white shadow-sm text-slate-800';
-        tabSignUp.className = 'flex-1 py-1.5 rounded-md text-slate-500';
-        authBtn.innerText = 'Sign In to Rescue Map';
-      }
+      document.getElementById('signupFields').classList.toggle('hidden', mode === 'signin');
+      document.getElementById('tabSignIn').className = mode === 'signin' ? 'flex-1 py-1.5 rounded-md bg-white shadow-sm text-slate-800' : 'flex-1 py-1.5 rounded-md text-slate-500';
+      document.getElementById('tabSignUp').className = mode === 'signup' ? 'flex-1 py-1.5 rounded-md bg-white shadow-sm text-slate-800' : 'flex-1 py-1.5 rounded-md text-slate-500';
+      document.getElementById('authBtn').innerText = mode === 'signin' ? 'Sign In to Rescue Map' : 'Create Free Account';
     }
+
+    function showAuthMessage(text, success = false) {
+      const msg = document.getElementById('authMsg');
+      msg.className = 'text-xs text-center ' + (success ? 'text-emerald-600' : 'text-red-500') + ' mt-3';
+      msg.innerText = text;
+    }
+
     async function handleAuth(e) {
       e.preventDefault();
+      if (!sb) { showAuthMessage(startupError); return; }
       const email = document.getElementById('email').value.trim();
       const password = document.getElementById('password').value;
-      const msg = document.getElementById('authMsg');
-      const authBtn = document.getElementById('authBtn');
-      msg.className = 'text-xs text-center text-slate-500 mt-3';
-      msg.innerText = 'Connecting...';
-      authBtn.disabled = true;
+      const button = document.getElementById('authBtn');
+      button.disabled = true;
+      button.innerText = authMode === 'signup' ? 'Creating account…' : 'Signing in…';
+
       try {
         if (authMode === 'signup') {
-          const fullName = document.getElementById('fullName').value.trim() || 'Neighbor';
-          const zipCode = document.getElementById('zipCode').value.trim() || '33569';
-          const role = document.getElementById('userRole').value;
-          const { data, error } = await sb.auth.signUp({
-            email,
-            password,
-            options: { data: { full_name: fullName, zip_code: zipCode, role } }
-          });
-          if (error) throw error;
-          if (data.user && !data.session) {
-            msg.className = 'text-xs text-center text-emerald-600 mt-3 font-medium';
-            msg.innerText = 'Account created! Check your email to confirm, then sign in.';
-          } else if (data.user) {
-            await initSession(data.user);
+          const fullName = document.getElementById('fullName').value || 'Community Member';
+          const zipCode = document.getElementById('zipCode').value || '33569';
+          const { data, error } = await sb.auth.signUp({ email, password, options: { data: { full_name: fullName, zip_code: zipCode } } });
+          if (error) { showAuthMessage(error.message); return; }
+          if (!data.session) {
+            toggleAuthMode('signin');
+            showAuthMessage('Account created. Check your email to confirm, then sign in.', true);
+            return;
           }
+          showAuthMessage('Account created. Loading your workspace…', true);
         } else {
-          const { data, error } = await sb.auth.signInWithPassword({ email, password });
-          if (error) throw error;
-          if (data.user) await initSession(data.user);
+          const { error } = await sb.auth.signInWithPassword({ email, password });
+          if (error) { showAuthMessage(error.message); return; }
+          showAuthMessage('Signed in. Loading your workspace…', true);
         }
-      } catch (err) {
-        msg.className = 'text-xs text-center text-red-500 mt-3';
-        msg.innerText = err.message || 'Authentication failed.';
+      } catch (error) {
+        showAuthMessage(error.message || 'Could not reach Supabase. Check your connection and try again.');
       } finally {
-        authBtn.disabled = false;
+        button.disabled = false;
+        button.innerText = authMode === 'signin' ? 'Sign In to Rescue Map' : 'Create Free Account';
       }
     }
-    async function initSession(user) {
+
+    async function signOut() {
+      const { error } = await sb.auth.signOut();
+      if (error) {
+        alert('Could not sign out: ' + error.message);
+        return;
+      }
+      clearSession();
+    }
+
+    function clearSession(invalidatePending = true) {
+      if (invalidatePending) authGeneration++;
+      currentUser = null;
+      currentProfile = { full_name: 'Neighbor', role: 'Neighbor', zip_code: '33569' };
+      window.pendingLatLng = null;
+      cases = [];
+      if (markersLayer) markersLayer.clearLayers();
+      document.getElementById('userBadge').classList.add('hidden');
+      document.getElementById('appSection').classList.add('hidden');
+      document.getElementById('authSection').classList.remove('hidden');
+      document.getElementById('authForm').reset();
+    }
+
+    async function initSession(user, generation = authGeneration) {
+      if (!user) return;
+      const { data, error } = await sb.from('profiles').select('*').eq('id', user.id).maybeSingle();
+      if (generation !== authGeneration) return;
+      if (error) {
+        showAuthMessage('Could not load profile: ' + error.message + '. Check that supabase/schema.sql has been applied to this project.');
+        return;
+      }
+      if (data) currentProfile = data;
+      else {
+        const m = user.user_metadata || {};
+        const profile = { id: user.id, full_name: m.full_name || 'Neighbor', role: 'Neighbor', zip_code: m.zip_code || '33569' };
+        const { error: insertError } = await sb.from('profiles').insert(profile);
+        if (generation !== authGeneration) return;
+        if (insertError) {
+          showAuthMessage('Could not save profile: ' + insertError.message + '. Check that supabase/schema.sql has been applied to this project.');
+          return;
+        }
+        currentProfile = profile;
+      }
       currentUser = user;
-      const meta = user.user_metadata || {};
-      currentProfile = {
-        full_name: meta.full_name || 'Neighbor',
-        role: meta.role || 'Neighbor',
-        zip_code: meta.zip_code || '33569'
-      };
+      document.getElementById('rolePill').innerText = currentProfile.role;
+      document.getElementById('userBadge').classList.remove('hidden');
       document.getElementById('authSection').classList.add('hidden');
       document.getElementById('appSection').classList.remove('hidden');
-      document.getElementById('userBadge').classList.remove('hidden');
-      document.getElementById('rolePill').innerText = `${currentProfile.full_name} • ${currentProfile.role}`;
+      document.getElementById('caseZip').value = currentProfile.zip_code || '';
       initMap();
-      await loadCases();
+      switchTab('map');
+      await loadCases(generation);
     }
-    async function signOut() {
-      await sb.auth.signOut();
-      currentUser = null;
-      document.getElementById('appSection').classList.add('hidden');
-      document.getElementById('userBadge').classList.add('hidden');
-      document.getElementById('authSection').classList.remove('hidden');
-    }
+
     function switchTab(tab) {
-      ['viewMap', 'viewFeed', 'viewPost'].forEach(id => document.getElementById(id).classList.add('hidden'));
-      document.getElementById('navMap').className = 'flex-1 py-2 rounded-lg text-slate-600';
-      document.getElementById('navFeed').className = 'flex-1 py-2 rounded-lg text-slate-600';
-      document.getElementById('navPost').className = 'flex-1 py-2 rounded-lg text-amber-600';
-      if (tab === 'map') {
-        document.getElementById('viewMap').classList.remove('hidden');
-        document.getElementById('navMap').className = 'flex-1 py-2 rounded-lg bg-slate-800 text-white';
-        if (map) setTimeout(() => map.invalidateSize(), 100);
-      } else if (tab === 'feed') {
-        document.getElementById('viewFeed').classList.remove('hidden');
-        document.getElementById('navFeed').className = 'flex-1 py-2 rounded-lg bg-slate-800 text-white';
-      } else if (tab === 'post') {
-        document.getElementById('viewPost').classList.remove('hidden');
-        document.getElementById('navPost').className = 'flex-1 py-2 rounded-lg bg-amber-500 text-white';
-      }
+      ['map', 'feed', 'post'].forEach(t => {
+        const view = document.getElementById('view' + t[0].toUpperCase() + t.slice(1));
+        view.classList.toggle('hidden', t !== tab);
+      });
+      const active = 'flex-1 py-2 rounded-lg bg-slate-800 text-white';
+      document.getElementById('navMap').className = tab === 'map' ? active : 'flex-1 py-2 rounded-lg text-slate-600';
+      document.getElementById('navFeed').className = tab === 'feed' ? active : 'flex-1 py-2 rounded-lg text-slate-600';
+      document.getElementById('navPost').className = tab === 'post' ? active : 'flex-1 py-2 rounded-lg text-amber-600';
+      if (tab === 'feed' && currentUser) loadCases();
+      if (tab === 'map' && map) setTimeout(() => map.invalidateSize(), 50);
     }
+
     function initMap() {
       if (map) return;
-      map = L.map('map').setView([27.8661, -82.3265], 11);
+      map = L.map('map').setView([27.8661, -82.3265], 10);
       L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
         attribution: '&copy; OpenStreetMap contributors'
       }).addTo(map);
       markersLayer = L.layerGroup().addTo(map);
       clinics.forEach(c => {
-        L.marker([c.lat, c.lng])
-          .addTo(map)
-          .bindPopup(`<strong>🏥 ${c.name}</strong><br><span style="font-size:12px;">${c.info}</span>`);
+        L.marker([c.lat, c.lng]).addTo(map)
+          .bindPopup('<b>🏥 ' + esc(c.name) + '</b><br>' + esc(c.info));
+      });
+      map.on('click', e => {
+        window.pendingLatLng = e.latlng;
+        L.popup().setLatLng(e.latlng).setContent('Location saved for your next pin. Open “+ Pin Stray”.').openOn(map);
       });
     }
-    async function loadCases() {
-      const container = document.getElementById('casesContainer');
-      const { data, error } = await sb.from('cases').select('*').order('created_at', { ascending: false });
-      if (error) {
-        container.innerHTML = `<div class="bg-white p-4 rounded-xl text-sm text-slate-500 text-center">No cases loaded yet (${error.message}). Click "+ Pin Stray" to report the first sighting!</div>`;
-        return;
-      }
-      const cases = data || [];
-      document.getElementById('countSpotted').innerText = cases.filter(c => (c.status || 'spotted') === 'spotted').length;
-      document.getElementById('countClaimed').innerText = cases.filter(c => c.status === 'claimed').length;
-      document.getElementById('countTNR').innerText = cases.filter(c => c.status === 'tnr').length;
-      document.getElementById('countAdopted').innerText = cases.filter(c => c.status === 'adopted').length;
-      if (markersLayer) markersLayer.clearLayers();
-      if (cases.length === 0) {
-        container.innerHTML = `<div class="bg-white p-6 rounded-2xl text-center text-sm text-slate-500 border border-slate-100">No active sightings reported yet. Tap <strong>+ Pin Stray</strong> to add the first one!</div>`;
-        return;
-      }
-      container.innerHTML = cases.map(c => {
-        const status = c.status || 'spotted';
-        const lat = c.lat || (27.8661 + (Math.random() - 0.5) * 0.06);
-        const lng = c.lng || (-82.3265 + (Math.random() - 0.5) * 0.06);
-        if (markersLayer) {
-          L.circleMarker([lat, lng], {
-            radius: 9,
-            fillColor: status === 'adopted' ? '#16A34A' : status === 'tnr' ? '#2563EB' : status === 'claimed' ? '#D97706' : '#DC2626',
-            color: '#fff',
-            weight: 2,
-            fillOpacity: 0.9
-          }).addTo(markersLayer).bindPopup(`<strong>🐾 ${c.animal_type || 'Stray'}</strong><br>${c.neighborhood || ''} (${c.zip_code || ''})<br><em>${c.description || ''}</em>`);
+
+    async function geocodeZip(zip) {
+      try {
+        const r = await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=us&postalcode=' + encodeURIComponent(zip));
+        if (!r.ok) return null;
+        const j = await r.json();
+        if (j[0]) {
+          const lat = parseFloat(j[0].lat), lng = parseFloat(j[0].lon);
+          if (Number.isFinite(lat) && Number.isFinite(lng)) return { lat, lng };
         }
-        return `
-          <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-100 space-y-2">
-            <div class="flex items-center justify-between">
-              <span class="font-bold text-slate-800">${c.animal_type || 'Stray'}</span>
-              <span class="indicator-bubble ${status}">${status.toUpperCase()}</span>
-            </div>
-            <div class="text-xs text-slate-500">📍 ${c.neighborhood || 'Riverview'} • ${c.zip_code || ''}</div>
-            <p class="text-sm text-slate-700">${c.description || ''}</p>
-            <div class="flex gap-2 pt-2">
-              <button type="button" onclick="updateStatus('${c.id}', 'claimed')" class="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 text-xs font-medium">Claim</button>
-              <button type="button" onclick="updateStatus('${c.id}', 'tnr')" class="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-800 text-xs font-medium">Vet / TNR</button>
-              <button type="button" onclick="updateStatus('${c.id}', 'adopted')" class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 text-xs font-medium">Safe / Home</button>
-            </div>
-          </div>
-        `;
-      }).join('');
+      } catch (_) { /* fall through */ }
+      return null;
     }
+
     async function createCase(e) {
       e.preventDefault();
-      const payload = {
+      if (!currentUser) return;
+      const zip = document.getElementById('caseZip').value.trim();
+      const pos = window.pendingLatLng
+        ? { lat: window.pendingLatLng.lat, lng: window.pendingLatLng.lng }
+        : await geocodeZip(zip);
+      if (!pos) { alert('Could not locate that ZIP. Please select a location on the map.'); return; }
+      const row = {
+        user_id: currentUser.id,
         animal_type: document.getElementById('animalType').value,
         neighborhood: document.getElementById('neighborhood').value.trim(),
-        <script>
-    const SUPABASE_URL = 'https://azrpjssldkqbpqdjrjhm.supabase.co';
-    const SUPABASE_ANON_KEY = 'sb_publishable_pkKU5IN-01CSyGeuda8JiQ_8S31vxMz';
-    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-    let authMode = 'signin';
-    let currentUser = null;
-    let currentProfile = { full_name: 'Neighbor', role: 'Neighbor', zip_code: '33569' };
-    let map = null;
-    let markersLayer = null;
-    const clinics = [
-      { name: 'First Ladies Farm & Sanctuary (TNVR)', lat: 27.8342, lng: -82.3018, info: '13028 Shadow Run Blvd, Riverview • (813) 477-9948' },
-      { name: 'Hillsborough County Pet Resource Center (Free TNVR)', lat: 27.9496, lng: -82.3418, info: '440 N Falkenburg Rd, Tampa • (813) 301-7387' },
-      { name: 'CARE No-Kill Shelter', lat: 27.7128, lng: -82.4112, info: '1528 27th St SE, Ruskin • (813) 645-2273' },
-      { name: 'PetSmart Valrico Adoption Hub', lat: 27.8936, lng: -82.2435, info: '3313 Lithia Pinecrest Rd, Valrico' }
-    ];
-    window.addEventListener('DOMContentLoaded', async () => {
-      try {
-        const { data: { session } } = await sb.auth.getSession();
-        if (session?.user) await initSession(session.user);
-      } catch (err) { console.error(err); }
-    });
-    function toggleAuthMode(mode) {
-      authMode = mode;
-      const signupFields = document.getElementById('signupFields');
-      const tabSignIn = document.getElementById('tabSignIn');
-      const tabSignUp = document.getElementById('tabSignUp');
-      const authBtn = document.getElementById('authBtn');
-      document.getElementById('authMsg').innerText = '';
-      if (mode === 'signup') {
-        signupFields.classList.remove('hidden');
-        tabSignUp.className = 'flex-1 py-1.5 rounded-md bg-white shadow-sm text-slate-800';
-        tabSignIn.className = 'flex-1 py-1.5 rounded-md text-slate-500';
-        authBtn.innerText = 'Create Free Rescue Account';
-      } else {
-        signupFields.classList.add('hidden');
-        tabSignIn.className = 'flex-1 py-1.5 rounded-md bg-white shadow-sm text-slate-800';
-        tabSignUp.className = 'flex-1 py-1.5 rounded-md text-slate-500';
-        authBtn.innerText = 'Sign In to Rescue Map';
-      }
-    }
-    async function handleAuth(e) {
-      e.preventDefault();
-      const email = document.getElementById('email').value.trim();
-      const password = document.getElementById('password').value;
-      const msg = document.getElementById('authMsg');
-      const authBtn = document.getElementById('authBtn');
-      msg.className = 'text-xs text-center text-slate-500 mt-3';
-      msg.innerText = 'Connecting...';
-      authBtn.disabled = true;
-      try {
-        if (authMode === 'signup') {
-          const fullName = document.getElementById('fullName').value.trim() || 'Neighbor';
-          const zipCode = document.getElementById('zipCode').value.trim() || '33569';
-          const role = document.getElementById('userRole').value;
-          const { data, error } = await sb.auth.signUp({ email, password, options: { data: { full_name: fullName, zip_code: zipCode, role } } });
-          if (error) throw error;
-          if (data.user && !data.session) {
-            msg.className = 'text-xs text-center text-emerald-600 mt-3 font-medium';
-            msg.innerText = 'Account created! Check your email to confirm, then sign in.';
-          } else if (data.user) { await initSession(data.user); }
-        } else {
-          const { data, error } = await sb.auth.signInWithPassword({ email, password });
-          if (error) throw error;
-          if (data.user) await initSession(data.user);
-        }
-      } catch (err) {
-        msg.className = 'text-xs text-center text-red-500 mt-3';
-        msg.innerText = err.message || 'Authentication failed.';
-      } finally { authBtn.disabled = false; }
-    }
-    async function initSession(user) {
-      currentUser = user;
-      const meta = user.user_metadata || {};
-      currentProfile = { full_name: meta.full_name || 'Neighbor', role: meta.role || 'Neighbor', zip_code: meta.zip_code || '33569' };
-      document.getElementById('authSection').classList.add('hidden');
-      document.getElementById('appSection').classList.remove('hidden');
-      document.getElementById('userBadge').classList.remove('hidden');
-      document.getElementById('rolePill').innerText = `${currentProfile.full_name} • ${currentProfile.role}`;
-      initMap();
+        zip_code: zip,
+        description: document.getElementById('description').value.trim(),
+        status: 'Spotted',
+        lat: pos.lat,
+        lng: pos.lng
+      };
+      const { error } = await sb.from('cases').insert(row);
+      if (error) { alert('Could not post: ' + error.message); return; }
+      window.pendingLatLng = null;
+      e.target.reset();
+      document.getElementById('caseZip').value = currentProfile.zip_code || '';
       await loadCases();
-    }
-    async function signOut() {
-      await sb.auth.signOut();
-      currentUser = null;
-      document.getElementById('appSection').classList.add('hidden');
-      document.getElementById('userBadge').classList.add('hidden');
-      document.getElementById('authSection').classList.remove('hidden');
-    }
-    function switchTab(tab) {
-      ['viewMap', 'viewFeed', 'viewPost'].forEach(id => document.getElementById(id).classList.add('hidden'));
-      document.getElementById('navMap').className = 'flex-1 py-2 rounded-lg text-slate-600';
-      document.getElementById('navFeed').className = 'flex-1 py-2 rounded-lg text-slate-600';
-      document.getElementById('navPost').className = 'flex-1 py-2 rounded-lg text-amber-600';
-      if (tab === 'map') {
-        document.getElementById('viewMap').classList.remove('hidden');
-        document.getElementById('navMap').className = 'flex-1 py-2 rounded-lg bg-slate-800 text-white';
-        if (map) setTimeout(() => map.invalidateSize(), 100);
-      } else if (tab === 'feed') {
-        document.getElementById('viewFeed').classList.remove('hidden');
-        document.getElementById('navFeed').className = 'flex-1 py-2 rounded-lg bg-slate-800 text-white';
-      } else if (tab === 'post') {
-        document.getElementById('viewPost').classList.remove('hidden');
-        document.getElementById('navPost').className = 'flex-1 py-2 rounded-lg bg-amber-500 text-white';
-      }
-    }
-    function initMap() {
-      if (map) return;
-      map = L.map('map').setView([27.8661, -82.3265], 11);
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
-      markersLayer = L.layerGroup().addTo(map);
-      clinics.forEach(c => L.marker([c.lat, c.lng]).addTo(map).bindPopup(`<strong>🏥 ${c.name}</strong><br><span style="font-size:12px;">${c.info}</span>`));
-    }
-    async function loadCases() {
-      const container = document.getElementById('casesContainer');
-      const { data, error } = await sb.from('cases').select('*').order('created_at', { ascending: false });
-      if (error) { container.innerHTML = `<div class="bg-white p-4 rounded-xl text-sm text-slate-500 text-center">No cases loaded yet (${error.message}). Click "+ Pin Stray" to report the first sighting!</div>`; return; }
-      const cases = data || [];
-      document.getElementById('countSpotted').innerText = cases.filter(c => (c.status || 'spotted') === 'spotted').length;
-      document.getElementById('countClaimed').innerText = cases.filter(c => c.status === 'claimed').length;
-      document.getElementById('countTNR').innerText = cases.filter(c => c.status === 'tnr').length;
-      document.getElementById('countAdopted').innerText = cases.filter(c => c.status === 'adopted').length;
-      if (markersLayer) markersLayer.clearLayers();
-      if (cases.length === 0) { container.innerHTML = `<div class="bg-white p-6 rounded-2xl text-center text-sm text-slate-500 border border-slate-100">No active sightings reported yet. Tap <strong>+ Pin Stray</strong> to add the first one!</div>`; return; }
-      container.innerHTML = cases.map(c => {
-        const status = c.status || 'spotted';
-        const lat = c.lat || (27.8661 + (Math.random() - 0.5) * 0.06);
-        const lng = c.lng || (-82.3265 + (Math.random() - 0.5) * 0.06);
-        if (markersLayer) L.circleMarker([lat, lng], { radius: 9, fillColor: status === 'adopted' ? '#16A34A' : status === 'tnr' ? '#2563EB' : status === 'claimed' ? '#D97706' : '#DC2626', color: '#fff', weight: 2, fillOpacity: 0.9 }).addTo(markersLayer).bindPopup(`<strong>🐾 ${c.animal_type || 'Stray'}</strong><br>${c.neighborhood || ''} (${c.zip_code || ''})<br><em>${c.description || ''}</em>`);
-        return `<div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-100 space-y-2"><div class="flex items-center justify-between"><span class="font-bold text-slate-800">${c.animal_type || 'Stray'}</span><span class="indicator-bubble ${status}">${status.toUpperCase()}</span></div><div class="text-xs text-slate-500">📍 ${c.neighborhood || 'Riverview'} • ${c.zip_code || ''}</div><p class="text-sm text-slate-700">${c.description || ''}</p><div class="flex gap-2 pt-2"><button type="button" onclick="updateStatus('${c.id}', 'claimed')" class="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 text-xs font-medium">Claim</button><button type="button" onclick="updateStatus('${c.id}', 'tnr')" class="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-800 text-xs font-medium">Vet / TNR</button><button type="button" onclick="updateStatus('${c.id}', 'adopted')" class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 text-xs font-medium">Safe / Home</button></div></div>`;
-      }).join('');
-    }
-    async function createCase(e) {
-      e.preventDefault();
-      const { error } = await sb.from('cases').insert([{ animal_type: document.getElementById('animalType').value, neighborhood: document.getElementById('neighborhood').value.trim(), zip_code: document.getElementById('caseZip').value.trim(), description: document.getElementById('description').value.trim(), status: 'spotted', user_id: currentUser?.id || null }]);
-      if (error) { alert('Could not post sighting: ' + error.message); return; }
-      document.getElementById('caseForm').reset();
       switchTab('feed');
-      await loadCases();
     }
-    async function updateStatus(id, status) {
-      const { error } = await sb.from('cases').update({ status }).eq('id', id);
-      if (!error) await loadCases();
+
+    async function loadCases(generation = authGeneration) {
+      const { data, error } = await sb.from('cases').select('*').order('created_at', { ascending: false });
+      if (generation !== authGeneration) return;
+      if (error) { document.getElementById('casesContainer').innerText = 'Could not load cases: ' + error.message; return; }
+      cases = data || [];
+      renderCases();
     }
+
+    function renderCases() {
+      const counts = { 'Spotted': 0, 'Claimed': 0, 'Vet / TNR': 0, 'Safe / Home': 0 };
+      cases.forEach(c => {
+        const status = normalizeStatus(c.status);
+        if (status in counts) counts[status]++;
+      });
+      document.getElementById('countSpotted').innerText = counts['Spotted'];
+      document.getElementById('countClaimed').innerText = counts['Claimed'];
+      document.getElementById('countTNR').innerText = counts['Vet / TNR'];
+      document.getElementById('countAdopted').innerText = counts['Safe / Home'];
+
+      const isTrapper = currentProfile.role === 'Verified Trapper';
+      const box = document.getElementById('casesContainer');
+      box.innerHTML = cases.length ? cases.map(c => {
+        const status = normalizeStatus(c.status);
+        const statusIndex = STATUSES.indexOf(status);
+        const next = statusIndex >= 0 ? STATUSES[statusIndex + 1] : null;
+        const canAdvance = next && (isTrapper || c.user_id === (currentUser && currentUser.id));
+        return '<div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-100">' +
+          '<div class="flex justify-between items-center mb-1"><span class="font-semibold">' + esc(c.animal_type) + '</span>' +
+          '<span class="text-xs font-semibold px-2 py-0.5 rounded-full text-white" style="background:' + (STATUS_COLORS[status] || '#64748B') + '">' + esc(status) + '</span></div>' +
+          '<div class="text-xs text-slate-500 mb-2">' + esc(c.neighborhood) + ' • ' + esc(c.zip_code) + '</div>' +
+          '<p class="text-sm">' + esc(c.description) + '</p>' +
+          (canAdvance ? '<button data-id="' + esc(c.id) + '" data-status="' + esc(c.status) + '" data-next="' + esc(next) + '" class="advance mt-3 text-xs px-3 py-1.5 rounded-lg bg-slate-800 text-white">Move to ' + esc(next) + '</button>' : '') +
+          '</div>';
+      }).join('') : '<p class="text-sm text-slate-500 text-center">No cases yet. Pin the first stray!</p>';
+
+      box.querySelectorAll('button.advance').forEach(b => b.addEventListener('click', async () => {
+        const { error } = await sb.from('cases').update({ status: b.dataset.next }).eq('id', b.dataset.id).eq('status', b.dataset.status);
+        if (error) alert(error.message); else loadCases();
+      }));
+
+      if (markersLayer) {
+        markersLayer.clearLayers();
+        cases.filter(c => c.lat != null && c.lng != null).forEach(c => {
+          const status = normalizeStatus(c.status);
+          L.circleMarker([c.lat, c.lng], { radius: 9, color: STATUS_COLORS[status] || '#64748B', fillOpacity: 0.8 })
+            .addTo(markersLayer)
+            .bindPopup('<b>' + esc(c.animal_type) + '</b> — ' + esc(status) + '<br>' + esc(c.neighborhood) + '<br>' + esc(c.description));
+        });
+      }
+    }
+
+    (function boot() {
+      if (!sb) {
+        showAuthMessage(startupError);
+        return;
+      }
+      sb.auth.onAuthStateChange((_event, session) => {
+        const generation = ++authGeneration;
+        setTimeout(() => {
+          if (generation !== authGeneration) return;
+          if (!session) {
+            clearSession(false);
+            return;
+          }
+          if (currentUser && currentUser.id !== session.user.id) clearSession(false);
+          initSession(session.user, generation).catch(error => {
+            if (generation === authGeneration) showAuthMessage('Could not load your account: ' + error.message);
+          });
+        }, 0);
+      });
+    })();
   </script>
 </body>
 </html>
